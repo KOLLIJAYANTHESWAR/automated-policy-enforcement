@@ -1,97 +1,94 @@
 # Automated Policy Enforcement Framework for Secure Infrastructure-as-Code
 
-A Terraform-based **DevSecOps policy-enforcement framework** that automatically evaluates infrastructure before deployment against security, compliance, and cost/governance policies, blocks unsafe deployments, and generates actionable violation evidence.
-
----
+> A Terraform-based DevSecOps framework for evaluating infrastructure before deployment against security, compliance, and cost/governance policies, with automated CI/CD enforcement and actionable violation evidence.
 
 ## 📌 Overview
 
-Infrastructure-as-Code (IaC) allows cloud infrastructure to be defined and deployed using code. While this improves consistency and automation, an incorrectly configured Terraform resource can introduce security, compliance, or governance risks.
+Infrastructure-as-Code (IaC) enables organizations to define, version, test, and deploy cloud infrastructure using code.
 
-This project provides a **pre-deployment policy-enforcement layer** for Terraform.
-
-The framework takes Terraform infrastructure, evaluates the resulting Terraform execution plan against predefined policies using **Open Policy Agent (OPA), Rego, and Conftest**, and produces a deployment decision.
-
-```text
-Terraform Configuration
-        ↓
-Terraform Validate
-        ↓
-Terraform Plan
-        ↓
-Terraform Plan JSON
-        ↓
-OPA + Rego + Conftest
-        ↓
-Policy Evaluation
-        ↓
-   ┌────┴────┐
-   ↓         ↓
- PASS       FAIL
-   ↓         ↓
-Continue   Block
-Deployment Deployment
-             +
-          Violation
-           Report
-```
-
-The core idea is:
-
-> **Policy → Resource → Decision → Evidence**
-
----
-
-## 🎯 Problem Statement
-
-Terraform makes cloud infrastructure deployment fast and repeatable. However, the same automation can make it easy to deploy infrastructure containing insecure or non-compliant configurations.
+Terraform makes this process highly automated, but automation can also introduce the risk of deploying infrastructure that violates security, compliance, or organizational governance requirements.
 
 Examples include:
 
 * Publicly accessible storage
-* Security groups allowing unrestricted network access
-* SSH exposed to `0.0.0.0/0`
-* Unencrypted storage
-* Missing mandatory resource tags
-* Resources deployed in unauthorized regions
-* Unapproved resource configurations
-* Infrastructure that violates organizational governance policies
+* Unrestricted SSH access
+* Unencrypted resources
+* Missing mandatory tags
+* Resources in unauthorized regions
+* Disallowed infrastructure configurations
+* Governance or cost-related violations
 
-Detecting these problems only after deployment can introduce unnecessary security and operational risk.
+This project addresses these risks by introducing a **pre-deployment policy-enforcement layer for Terraform**.
 
-### Proposed approach
+The framework evaluates the **Terraform execution plan** using **Open Policy Agent (OPA), Rego, and Conftest**.
 
-The framework shifts these checks to the **pre-deployment stage**.
+The resulting policy decision can be integrated into a **GitHub Actions CI/CD pipeline**, allowing compliant infrastructure to proceed while blocking infrastructure that violates mandatory policies.
 
-Instead of:
+---
+
+## 🎯 Project Goal
+
+The primary goal is to develop a **lightweight, deterministic, and evidence-driven Terraform policy-enforcement framework** that:
+
+1. Evaluates planned infrastructure before deployment.
+2. Enforces security, compliance, and cost/governance policies.
+3. Converts policy decisions into CI/CD deployment gates.
+4. Identifies affected infrastructure resources.
+5. Provides severity and remediation information.
+6. Supports reproducible testing and quantitative evaluation.
+
+### Core Concept
 
 ```text
+Policy → Resource → Decision → Evidence
+```
+
+---
+
+## 🚨 Problem Statement
+
+A conventional Infrastructure-as-Code workflow can look like:
+
+```text
+Developer
+    ↓
 Terraform
     ↓
-AWS
+Cloud Deployment
     ↓
-Insecure infrastructure
+Infrastructure Created
     ↓
-Detection
+Security / Compliance Issue Detected
     ↓
 Remediation
 ```
 
-the framework implements:
+This allows potentially non-compliant infrastructure to reach the deployment environment.
+
+Our approach shifts policy enforcement earlier:
 
 ```text
+Developer
+    ↓
 Terraform
+    ↓
+Terraform Plan
+    ↓
+Terraform Plan JSON
     ↓
 Policy Enforcement
     ↓
-❌ Violation
-    ↓
-Deployment Blocked
-    ↓
-Remediation
+┌───────────────┴───────────────┐
+↓                               ↓
+PASS                            FAIL
+↓                               ↓
+Continue                    Block Deployment
+Pipeline                        ↓
+                                Violation
+                                Evidence
 ```
 
-This follows the **shift-left DevSecOps** approach by introducing security and governance checks earlier in the infrastructure lifecycle.
+This follows the **shift-left DevSecOps** principle.
 
 ---
 
@@ -102,62 +99,62 @@ This follows the **shift-left DevSecOps** approach by introducing security and g
                              │
                              ▼
                   Terraform Configuration
-                         (.tf files)
                              │
                              ▼
                        Git Repository
                              │
                              ▼
-                      GitHub Actions
+                       GitHub Actions
                              │
                              ▼
-                    Terraform Validate
+                     Terraform Validate
                              │
                              ▼
-                     Terraform Plan
+                      Terraform Plan
                              │
                              ▼
-                   Terraform Plan JSON
+                     Terraform Plan JSON
                              │
                              ▼
-              ┌──────────────────────────┐
-              │   POLICY ENFORCEMENT     │
-              │          LAYER           │
-              │                          │
-              │       OPA + Rego         │
-              │       + Conftest         │
-              └────────────┬─────────────┘
-                           │
-              ┌────────────┼────────────┐
-              ▼            ▼            ▼
-          Security     Compliance    Cost /
-           Policies      Policies    Governance
-              │            │            │
-              └────────────┼────────────┘
-                           ▼
-                    POLICY DECISION
-                       │       │
-                     PASS     FAIL
-                       │       │
-                       ▼       ▼
-                  Continue   Block
-                  Pipeline   Deployment
-                       │       │
-                       │       ▼
-                       │   Violation
-                       │     Report
-                       │
-                       ▼
+              ┌────────────────────────────┐
+              │    POLICY ENFORCEMENT      │
+              │            LAYER           │
+              │                            │
+              │       OPA + Rego           │
+              │          +                 │
+              │       Conftest             │
+              └─────────────┬──────────────┘
+                            │
+               ┌────────────┼────────────┐
+               ▼            ▼            ▼
+           Security     Compliance     Cost /
+           Policies      Policies     Governance
+               │            │            │
+               └────────────┼────────────┘
+                            ▼
+                     POLICY DECISION
+                            │
+                     ┌──────┴──────┐
+                     ▼             ▼
+                   PASS           FAIL
+                     │             │
+                     ▼             ▼
+              Continue Pipeline   Block
+                     │             │
+                     ▼             ▼
+              Terraform Apply   Violation
+                     │            Report
+                     ▼
                  AWS / LocalStack
 ```
 
 ---
 
-# 🔄 How the Framework Works
+# 🔄 Framework Workflow
 
 ## 1. Terraform Configuration
 
-A developer defines cloud infrastructure using Terraform.
+Infrastructure is defined using Terraform configuration files.
 
 Example:
 
@@ -174,51 +171,59 @@ resource "aws_security_group" "web" {
 }
 ```
 
-The configuration contains unrestricted SSH access.
+The example contains unrestricted SSH access.
 
 ---
 
 ## 2. Terraform Validation
 
-The configuration is first validated to identify Terraform configuration errors.
+The configuration is validated before generating the execution plan.
 
 ```bash
 terraform validate
 ```
 
+This checks whether the Terraform configuration is syntactically and structurally valid.
+
 ---
 
 ## 3. Terraform Plan
 
-Terraform generates an execution plan describing the infrastructure that is going to be created, modified, or destroyed.
+Terraform generates an execution plan describing the infrastructure changes.
 
 ```bash
 terraform plan -out=tfplan
 ```
 
+The plan represents what Terraform intends to create, modify, or destroy.
+
 ---
 
 ## 4. Terraform Plan JSON
 
-The execution plan is converted into structured JSON.
+The execution plan is converted into a structured JSON representation.
 
 ```bash
 terraform show -json tfplan > terraform-plan.json
 ```
 
-The framework evaluates the **planned infrastructure state** rather than relying only on raw Terraform source-code syntax.
+The resulting JSON becomes the primary input for policy evaluation.
 
 ```text
-Terraform Code
-      ↓
+Terraform Configuration
+        ↓
 Terraform Plan
-      ↓
+        ↓
 Terraform Plan JSON
-      ↓
+        ↓
 Policy Evaluation
 ```
 
-This provides structured information about the resources Terraform is planning to provision.
+### Why Plan JSON?
+
+The framework evaluates the structured representation of the planned infrastructure rather than relying only on raw Terraform source-code syntax.
+
+This allows policies to reason about resources and their planned configuration.
 
 ---
 
@@ -226,45 +231,57 @@ This provides structured information about the resources Terraform is planning t
 
 The policy enforcement layer uses:
 
-* **Open Policy Agent (OPA)**
-* **Rego**
-* **Conftest**
+| Technology              | Purpose                       |
+| ----------------------- | ----------------------------- |
+| **OPA**                 | Policy evaluation engine      |
+| **Rego**                | Policy-as-Code language       |
+| **Conftest**            | Policy testing and validation |
+| **Terraform Plan JSON** | Structured policy input       |
 
-Policies are represented as code and evaluated against the Terraform plan.
+The basic evaluation flow is:
 
 ```text
 Terraform Plan JSON
         ↓
      Conftest
         ↓
-      OPA
+       OPA
         ↓
       Rego
         ↓
  Policy Evaluation
         ↓
-   PASS / FAIL
+     PASS / FAIL
 ```
 
-The final decision is deterministic:
+The core enforcement decision is deterministic:
 
 ```text
 Same Input + Same Policy = Same Decision
 ```
 
-The framework does not depend on an AI/LLM to make the core security decision.
+The framework does not rely on an AI/LLM to make the core security or compliance decision.
 
 ---
 
-# 🔐 Policy Categories
+# 📋 Policy Categories
 
-The framework organizes policies into three major categories.
+The framework organizes policies into three major categories:
 
-## Security Policies
+```text
+                    POLICY REPOSITORY
+                           │
+              ┌────────────┼────────────┐
+              ▼            ▼            ▼
+          Security     Compliance      Cost /
+          Policies      Policies     Governance
+```
 
-Security policies identify potentially insecure infrastructure configurations.
+## 🔐 1. Security Policies
 
-Examples:
+Security policies identify infrastructure configurations that may introduce security risks.
+
+Potential examples include:
 
 * Prevent public S3 access
 * Prevent unrestricted SSH access
@@ -275,7 +292,7 @@ Examples:
 Example:
 
 ```text
-Policy ID: NET-SEC-002
+Policy ID: NET-SEC-001
 Category: Security
 Severity: CRITICAL
 
@@ -285,23 +302,23 @@ aws_security_group.web
 Violation:
 SSH exposed to 0.0.0.0/0
 
-Result:
+Decision:
 FAIL
 ```
 
 ---
 
-## Compliance Policies
+## 📑 2. Compliance Policies
 
 Compliance policies enforce organizational infrastructure requirements.
 
-Examples:
+Potential examples include:
 
 * Mandatory resource tags
 * Approved deployment regions
 * Required metadata
-* Required security configurations
-* Organizational infrastructure requirements
+* Required organizational configuration
+* Required security controls
 
 Example:
 
@@ -315,34 +332,35 @@ aws_instance.web
 Violation:
 Required tag "Environment" is missing
 
-Result:
+Decision:
 FAIL
 ```
 
 ---
 
-## Cost / Governance Policies
+## 💰 3. Cost / Governance Policies
 
-Governance policies enforce organizational and operational constraints.
+Cost and governance policies enforce organizational and operational infrastructure constraints.
 
-Examples:
+Potential examples include:
 
-* Restrict disallowed resource types
-* Restrict unapproved configurations
-* Require cost-management tags
-* Enforce resource restrictions
+* Restricted resource types
+* Disallowed configurations
+* Cost-management tags
+* Resource usage restrictions
+* Organizational infrastructure standards
 
-These policies are intended to control infrastructure usage and organizational standards.
+These policies complement security and compliance rules within the same enforcement workflow.
 
 ---
 
 # 🚦 Policy Decision
 
-After evaluating the policies, the framework produces one of two primary outcomes.
+The framework produces two primary outcomes.
 
 ## ✅ PASS
 
-When the infrastructure satisfies the required policies:
+When the planned infrastructure satisfies the applicable policies:
 
 ```text
 ================================
@@ -357,13 +375,13 @@ Decision:
 DEPLOYMENT ALLOWED
 ```
 
-The pipeline can continue toward deployment.
+The CI/CD workflow can continue.
 
 ---
 
 ## ❌ FAIL
 
-When one or more policies are violated:
+When one or more mandatory policies are violated:
 
 ```text
 ================================
@@ -372,8 +390,8 @@ SECURE-IAC POLICY CHECK
 
 Status: BLOCKED
 
-Policy:
-NET-SEC-002
+Policy ID:
+NET-SEC-001
 
 Category:
 Security
@@ -391,15 +409,15 @@ Decision:
 DEPLOYMENT BLOCKED
 ```
 
-The developer can then correct the Terraform configuration and run the validation again.
+The developer can then correct the Terraform configuration and run policy validation again.
 
 ---
 
 # 📋 Violation Evidence
 
-The framework is designed to provide actionable evidence rather than simply returning a failure status.
+The framework is designed to provide actionable evidence instead of only returning a generic failure.
 
-A violation can contain:
+A violation record can contain:
 
 ```text
 Policy ID
@@ -411,7 +429,7 @@ Recommended Remediation
 Decision
 ```
 
-Example:
+The evidence model is:
 
 ```text
 Policy
@@ -427,15 +445,15 @@ Remediation
 Decision
 ```
 
-This allows developers to understand:
+This answers:
 
-> **What failed → Where it failed → How serious it is → How to fix it**
+> **What failed → Where did it fail → How serious is it → How can it be fixed?**
 
 ---
 
 # 🔁 FAIL → FIX → PASS
 
-One of the primary demonstrations of the framework is the complete remediation cycle.
+The primary demonstration of the framework is the complete remediation cycle.
 
 ### Step 1 — Insecure Infrastructure
 
@@ -454,6 +472,8 @@ Terraform
     ↓
 Plan
     ↓
+Plan JSON
+    ↓
 Policy Evaluation
     ↓
 ❌ FAIL
@@ -462,12 +482,12 @@ Policy Evaluation
 ### Step 3 — Deployment Blocked
 
 ```text
-❌ Deployment BLOCKED
+❌ DEPLOYMENT BLOCKED
 
 Violation Report Generated
 ```
 
-### Step 4 — Developer Fixes Configuration
+### Step 4 — Developer Fixes the Configuration
 
 ```text
 Public S3 → Private
@@ -489,11 +509,13 @@ Policy Evaluation
 Deployment Allowed
 ```
 
+This demonstrates that the framework is not simply detecting violations but can act as a **pre-deployment enforcement gate**.
+
 ---
 
 # ⚙️ CI/CD Integration
 
-The framework is designed to integrate with **GitHub Actions**.
+The framework is designed to operate inside a GitHub Actions workflow.
 
 ```text
 Developer
@@ -511,67 +533,74 @@ Terraform Plan JSON
 OPA / Rego / Conftest
     ↓
 Policy Decision
-   /        \
- PASS       FAIL
-  ↓           ↓
-Continue    Block
-Pipeline    Deployment
+    │
+    ├── PASS → Continue Pipeline
+    │
+    └── FAIL → Block Deployment
 ```
 
-This allows policy enforcement to become part of the development workflow.
-
-The CI/CD pipeline can prevent infrastructure changes that violate defined policies from progressing toward deployment.
+This allows infrastructure policies to be evaluated automatically whenever the relevant CI/CD workflow is triggered.
 
 ---
 
 # 🧪 Testing Strategy
 
-The framework uses controlled Terraform configurations to validate policy behavior.
+Testing uses controlled Terraform configurations containing both compliant and non-compliant infrastructure scenarios.
 
-Both compliant and non-compliant configurations are required.
+### Example Test Matrix
 
-| Scenario              | Expected Result |
-| --------------------- | --------------- |
-| Private S3            | PASS            |
-| Public S3             | FAIL            |
-| Restricted SSH        | PASS            |
-| Open SSH              | FAIL            |
-| Encryption enabled    | PASS            |
-| Encryption missing    | FAIL            |
-| Required tags present | PASS            |
-| Required tags missing | FAIL            |
-| Approved region       | PASS            |
-| Unauthorized region   | FAIL            |
+| Policy                | Compliant Scenario | Non-Compliant Scenario | Expected    |
+| --------------------- | ------------------ | ---------------------- | ----------- |
+| S3 Public Access      | Private bucket     | Public bucket          | PASS / FAIL |
+| SSH Access            | Restricted CIDR    | `0.0.0.0/0`            | PASS / FAIL |
+| Encryption            | Encryption enabled | Encryption disabled    | PASS / FAIL |
+| Required Tags         | Tags present       | Tags missing           | PASS / FAIL |
+| Region                | Approved region    | Unauthorized region    | PASS / FAIL |
+| Resource Restrictions | Allowed resource   | Restricted resource    | PASS / FAIL |
 
-Each policy should have corresponding positive and negative test cases.
+Each policy should contain both positive and negative test cases.
+
+### Positive Test
 
 ```text
-Positive Test
-    ↓
-Expected PASS
-    ↓
-Actual PASS
+Valid Infrastructure
+        ↓
+Expected: PASS
+        ↓
+Actual: PASS
 ```
 
+### Negative Test
+
 ```text
-Negative Test
-    ↓
-Expected FAIL
-    ↓
-Actual FAIL
+Policy Violation
+        ↓
+Expected: FAIL
+        ↓
+Actual: FAIL
+```
+
+Testing is organized into:
+
+```text
+Unit Tests
+     ↓
+Integration Tests
+     ↓
+Evaluation Experiments
 ```
 
 ---
 
-# 📊 Evaluation
+# 📊 Experimental Evaluation
 
-The framework will be evaluated using controlled experiments rather than relying only on demonstrations.
+The framework will be evaluated using controlled and reproducible Terraform scenarios.
 
-Planned evaluation metrics include:
+The evaluation will measure:
 
-### Detection Rate
+## 1. Detection Rate
 
-Measures how many known policy violations are correctly detected.
+Percentage of known policy violations correctly detected.
 
 ```text
 Detection Rate =
@@ -580,56 +609,207 @@ Correctly Detected Violations
 Total Violations
 ```
 
-### False Positive Rate
+## 2. False Positive Rate
 
-Measures how frequently compliant infrastructure is incorrectly identified as violating a policy.
+Percentage of compliant infrastructure incorrectly reported as violating a policy.
 
-### Block Rate
+```text
+False Positive Rate =
+Incorrectly Failed Compliant Cases
+────────────────────────────────── × 100
+Total Compliant Cases
+```
 
-Measures how effectively policy-violating deployment attempts are blocked.
+## 3. Block Rate
 
-### Policy Coverage
+Percentage of policy-violating deployment attempts that are successfully blocked.
 
-Measures the extent to which defined infrastructure requirements are covered by implemented policies.
+```text
+Block Rate =
+Successfully Blocked Violations
+─────────────────────────────── × 100
+Total Violation Attempts
+```
 
-### Pipeline Overhead
+## 4. Policy Coverage
 
-Measures the additional execution time introduced by policy evaluation.
+Measures how much of the defined infrastructure policy requirements are covered by implemented policies.
 
-> **Evaluation results will be based on actual experiments and will not be fabricated or predetermined.**
+## 5. Pipeline Overhead
+
+Measures the additional execution time introduced by the policy-enforcement layer.
+
+```text
+Pipeline Overhead =
+Pipeline Time With Policy Enforcement
+-
+Baseline Pipeline Time
+```
+
+> Evaluation values will be obtained from actual experiments and will not be predetermined.
 
 ---
 
-# 🌐 Execution Environment
+# 🔬 Research Positioning
 
-The framework can use:
+This project builds upon established concepts in:
 
-### LocalStack
+* Infrastructure-as-Code
+* Terraform
+* DevSecOps
+* Policy-as-Code
+* Cloud security
+* Infrastructure governance
+* Automated compliance
 
-LocalStack provides a controlled AWS-like environment for development and testing.
+The project does **not** claim that Terraform, OPA, Rego, Conftest, or Policy-as-Code are new technologies.
 
-This allows infrastructure experiments to be performed without requiring every test to deploy resources to a live AWS environment.
+Instead, the contribution is the **design, implementation, integration, and evaluation of a focused Terraform pre-deployment enforcement workflow**.
 
-### AWS
+The project specifically focuses on:
 
-AWS can be used for selected real-cloud deployment and demonstration scenarios where required.
+1. Unified security, compliance, and cost/governance policies.
+2. Terraform Plan-level policy evaluation.
+3. Deterministic pre-deployment enforcement.
+4. CI/CD deployment gating.
+5. Resource-level violation evidence and remediation.
+6. Controlled and reproducible evaluation.
 
 ---
 
-# 🛠️ Technology Stack
+# ⭐ Project Contribution
 
-| Technology              | Role                             |
-| ----------------------- | -------------------------------- |
-| **Terraform**           | Infrastructure-as-Code           |
-| **Terraform Plan**      | Infrastructure execution plan    |
-| **Terraform Plan JSON** | Structured policy input          |
-| **OPA**                 | Policy evaluation engine         |
-| **Rego**                | Policy-as-Code language          |
-| **Conftest**            | Policy testing and validation    |
-| **GitHub Actions**      | CI/CD automation                 |
-| **LocalStack**          | Local AWS-like environment       |
-| **AWS**                 | Cloud environment                |
-| **Git / GitHub**        | Source control and collaboration |
+The project's contribution can be summarized as:
+
+```text
+Established Technologies
+        │
+        ├── Terraform
+        ├── OPA
+        ├── Rego
+        ├── Conftest
+        └── GitHub Actions
+        │
+        ▼
+Focused Integration
+        │
+        ▼
+Terraform Plan Evaluation
+        │
+        ▼
+Unified Policy Enforcement
+        │
+        ├── Security
+        ├── Compliance
+        └── Cost / Governance
+        │
+        ▼
+Deterministic Decision
+        │
+        ├── PASS → Continue
+        └── FAIL → Block
+                    │
+                    ▼
+             Evidence + Remediation
+                    │
+                    ▼
+             Reproducible Evaluation
+```
+
+### Five Key Characteristics
+
+#### 1. Unified Policy Scope
+
+Security, compliance, and cost/governance policies are handled within one enforcement workflow.
+
+#### 2. Terraform Plan-Level Enforcement
+
+Policies are evaluated against structured Terraform Plan JSON.
+
+#### 3. Enforcement Rather Than Detection Alone
+
+Policy failures can become CI/CD deployment gates.
+
+#### 4. Resource-Level Evidence + Remediation
+
+Violations identify the affected resource, severity, reason, and recommended remediation.
+
+#### 5. Reproducible Evaluation
+
+Controlled compliant and non-compliant Terraform scenarios are used to evaluate framework effectiveness.
+
+---
+
+# 🏆 Why This Framework?
+
+The project follows a simple principle:
+
+> **Prevent policy violations before infrastructure reaches the deployment environment.**
+
+Instead of:
+
+```text
+Deploy
+  ↓
+Detect
+  ↓
+Fix
+```
+
+the framework promotes:
+
+```text
+Plan
+  ↓
+Evaluate
+  ↓
+Block or Allow
+  ↓
+Deploy
+```
+
+This integrates security and governance directly into the infrastructure delivery process.
+
+---
+
+# 🧩 Project Scope
+
+## In Scope
+
+* Terraform-based Infrastructure-as-Code
+* Terraform Plan evaluation
+* Terraform Plan JSON
+* OPA
+* Rego
+* Conftest
+* Security policies
+* Compliance policies
+* Cost/governance policies
+* CI/CD enforcement
+* Deployment gating
+* Violation evidence
+* Remediation guidance
+* Unit testing
+* Integration testing
+* Controlled evaluation
+* Quantitative metrics
+* AWS / LocalStack testing environments
+
+## Out of Scope
+
+The current project does not primarily aim to build:
+
+* A web dashboard
+* A mobile application
+* A database-backed platform
+* An AI policy-generation system
+* A machine-learning security model
+* Runtime infrastructure monitoring
+* Full multi-cloud governance
+* A replacement for Terraform
+* A replacement for OPA
+
+These areas may be considered as future extensions but are not required for the core framework.
 
 ---
 
@@ -640,18 +820,43 @@ automated-policy-enforcement/
 │
 ├── terraform/
 │   ├── modules/
+│   │
 │   └── scenarios/
 │       ├── compliant/
+│       │   ├── secure-s3/
+│       │   ├── restricted-ssh/
+│       │   ├── encrypted-storage/
+│       │   ├── required-tags/
+│       │   └── approved-region/
+│       │
 │       └── non-compliant/
+│           ├── public-s3/
+│           ├── open-ssh/
+│           ├── unencrypted-storage/
+│           ├── missing-tags/
+│           └── unauthorized-region/
 │
 ├── policies/
 │   ├── security/
+│   │   ├── s3-public-access.rego
+│   │   ├── unrestricted-ssh.rego
+│   │   └── encryption.rego
+│   │
 │   ├── compliance/
-│   └── governance/
+│   │   ├── required-tags.rego
+│   │   └── approved-region.rego
+│   │
+│   └── cost/
+│       └── resource-restrictions.rego
 │
 ├── tests/
 │   ├── unit/
+│   │   ├── security/
+│   │   ├── compliance/
+│   │   └── cost/
+│   │
 │   ├── integration/
+│   │
 │   └── evaluation/
 │
 ├── scripts/
@@ -660,13 +865,22 @@ automated-policy-enforcement/
 │
 ├── docs/
 │   ├── requirements/
+│   │   └── requirements.md
+│   │
 │   ├── architecture/
+│   │   ├── system-architecture.md
+│   │   └── architecture-diagram.png
+│   │
 │   ├── tradeoffs/
+│   │   └── alternatives.md
+│   │
 │   └── testing/
+│       └── testing-strategy.md
 │
 ├── .github/
 │   ├── workflows/
 │   │   └── policy-check.yml
+│   │
 │   └── CODEOWNERS
 │
 ├── README.md
@@ -678,162 +892,37 @@ automated-policy-enforcement/
 
 # 🎯 Project Objectives
 
-The project focuses on the following objectives:
-
-### Objective 1 — Policy-as-Code Library
+## O1 — Policy-as-Code Library
 
 Develop and validate a reusable policy library covering:
 
 * Security
 * Compliance
-* Governance / cost controls
+* Cost / Governance
 
-### Objective 2 — Automated Infrastructure Validation
+## O2 — Automated Infrastructure Validation
 
 Automatically evaluate Terraform infrastructure before deployment.
 
-### Objective 3 — CI/CD Enforcement
+## O3 — CI/CD Enforcement
 
-Integrate policy validation into a CI/CD workflow so that policy violations can prevent deployment.
+Integrate policy validation into CI/CD so that policy violations can prevent deployment.
 
-### Objective 4 — Violation Evidence
+## O4 — Violation Evidence
 
-Generate structured evidence identifying:
+Generate structured evidence containing:
 
-* Policy
-* Resource
-* Violation
+* Policy ID
+* Category
 * Severity
-* Remediation
+* Affected resource
+* Violation
+* Recommended remediation
 * Decision
 
-### Objective 5 — Experimental Evaluation
+## O5 — Experimental Evaluation
 
 Evaluate the framework using controlled test cases and measurable metrics.
-
----
-
-# 🧭 Development Roadmap
-
-## Phase 1 — Policy Foundation
-
-* [ ] Define functional requirements
-* [ ] Define non-functional requirements
-* [ ] Define policy categories
-* [ ] Design policy IDs and severity levels
-* [ ] Implement security policies
-* [ ] Implement compliance policies
-* [ ] Implement governance policies
-* [ ] Create compliant Terraform scenarios
-* [ ] Create non-compliant Terraform scenarios
-* [ ] Write unit tests
-
-## Phase 2 — Core Enforcement
-
-* [ ] Terraform validation
-* [ ] Terraform plan generation
-* [ ] Plan JSON generation
-* [ ] OPA integration
-* [ ] Rego policies
-* [ ] Conftest integration
-* [ ] PASS/FAIL enforcement
-* [ ] Violation reporting
-
-## Phase 3 — CI/CD
-
-* [ ] GitHub Actions workflow
-* [ ] Automated pull-request validation
-* [ ] Policy-based pipeline failure
-* [ ] Evidence collection
-* [ ] Reproducible execution environment
-
-## Phase 4 — Evaluation
-
-* [ ] Create evaluation scenarios
-* [ ] Measure detection rate
-* [ ] Measure false positive rate
-* [ ] Measure block rate
-* [ ] Measure policy coverage
-* [ ] Measure pipeline overhead
-* [ ] Analyze experimental results
-
-## Phase 5 — Future Extensions
-
-Potential future extensions may include:
-
-* AI-assisted violation explanation
-* Automated remediation suggestions
-* Additional Terraform resources
-* Extended policy libraries
-* Advanced reporting
-
-These are **extensions**, not requirements of the core framework.
-
----
-
-# 🔒 Security Practices
-
-The project follows secure development practices.
-
-### Do not commit:
-
-```text
-❌ AWS credentials
-❌ API keys
-❌ Passwords
-❌ Terraform state files
-❌ Sensitive Terraform variables
-❌ Sensitive plan artifacts
-```
-
-### Recommended practices:
-
-```text
-✓ Use environment variables or secure secrets
-✓ Review policy changes through Pull Requests
-✓ Keep Terraform state out of Git
-✓ Validate infrastructure before deployment
-✓ Maintain tests for policy changes
-```
-
----
-
-# 🔬 Research Positioning
-
-The project is based on established concepts in:
-
-* Infrastructure-as-Code
-* DevSecOps
-* Policy-as-Code
-* Cloud security
-* Infrastructure governance
-* Automated compliance
-
-The project does **not** claim to invent Terraform, OPA, Rego, or Policy-as-Code.
-
-Its contribution is the implementation and evaluation of a focused enforcement workflow that combines:
-
-```text
-Terraform Plan
-      +
-Policy-as-Code
-      +
-Security
-      +
-Compliance
-      +
-Governance
-      +
-CI/CD Enforcement
-      +
-Resource-Level Evidence
-      +
-Reproducible Evaluation
-```
-
-The intended contribution can be summarized as:
-
-> **A lightweight, deterministic and evidence-driven Terraform pre-deployment enforcement framework that unifies security, compliance and governance policies and converts policy decisions into CI/CD deployment gates with resource-level violation evidence and remediation guidance.**
 
 ---
 
@@ -842,76 +931,305 @@ The intended contribution can be summarized as:
 | Member                  | Primary Responsibility                                                  |
 | ----------------------- | ----------------------------------------------------------------------- |
 | **Kolli Jayanth Eswar** | Core framework, architecture, Terraform workflow, CI/CD and integration |
-| **Sujith Bikkina**      | Compliance and governance policy module                                 |
-| **CHEKURI RUSHITHA**    | Testing, evaluation, metrics and reporting                              |
 | **AMRUTHAM MANIDEEP**   | Security policy module                                                  |
+| **Sujith Bikkina**      | Compliance and cost/governance policy module                            |
+| **CHEKURI RUSHITHA**    | Testing, evaluation, metrics and reporting                              |
 
-**Project Guide:** J V N Ramesh Sir
+### Project Guide
 
----
-
-# 🎓 Project Classification
-
-| Category                | Description                                                         |
-| ----------------------- | ------------------------------------------------------------------- |
-| **Project Type**        | DevSecOps Framework                                                 |
-| **Domain**              | Infrastructure-as-Code Security                                     |
-| **Primary Platform**    | Terraform                                                           |
-| **Policy Engine**       | OPA                                                                 |
-| **Policy Language**     | Rego                                                                |
-| **Policy Testing**      | Conftest                                                            |
-| **Automation**          | GitHub Actions                                                      |
-| **Testing Environment** | LocalStack / AWS                                                    |
-| **Input**               | Terraform Configuration / Plan                                      |
-| **Output**              | PASS / BLOCK + Violation Evidence                                   |
-| **Primary Goal**        | Prevent insecure and non-compliant infrastructure before deployment |
+**J V N Ramesh Sir**
 
 ---
 
-# 🚀 Core Concept
+# 🌐 Execution Environments
 
-The framework can ultimately be summarized as:
+## LocalStack
+
+LocalStack can provide a controlled AWS-like environment for development and testing.
+
+It allows infrastructure experiments to be performed without requiring every test to deploy resources to a live AWS environment.
+
+## AWS
+
+AWS can be used for selected real-cloud demonstrations and deployment scenarios where required.
+
+---
+
+# 🔐 Security Practices
+
+Sensitive information must never be committed to the repository.
 
 ```text
-                 TERRAFORM
-                     │
-                     ▼
-              TERRAFORM PLAN
-                     │
-                     ▼
-             PLAN JSON
-                     │
-                     ▼
-        ┌──────────────────────┐
-        │ POLICY ENFORCEMENT   │
-        │                      │
-        │ OPA + Rego           │
-        │ + Conftest           │
-        └──────────┬───────────┘
-                   │
-       ┌───────────┼───────────┐
-       ▼           ▼           ▼
-    Security   Compliance   Governance
-       │           │           │
-       └───────────┼───────────┘
-                   ▼
-              DECISION
-             /        \
-          PASS         FAIL
-           │             │
-           ▼             ▼
-        DEPLOY         BLOCK
-                         │
-                         ▼
-                  EVIDENCE + FIX
+❌ AWS credentials
+❌ API keys
+❌ Passwords
+❌ Terraform state files
+❌ Sensitive variables
+❌ Sensitive infrastructure outputs
+❌ Unreviewed secrets
+```
+
+Recommended practices:
+
+```text
+✓ Use environment variables or secure secrets
+✓ Review policy changes through Pull Requests
+✓ Keep Terraform state out of Git
+✓ Validate infrastructure before deployment
+✓ Maintain tests for policy changes
+✓ Restrict repository permissions appropriately
+```
+
+---
+
+# 🤝 Development Workflow
+
+The repository follows a branch-based development workflow.
+
+```text
+Issue
+  ↓
+Feature Branch
+  ↓
+Implementation
+  ↓
+Testing
+  ↓
+Pull Request
+  ↓
+Code Review
+  ↓
+Merge
+```
+
+Example:
+
+```text
+main
+  ↑
+Pull Request
+  ↑
+feature/security-policies
+```
+
+Each major contribution should be traceable through:
+
+```text
+Issue
+  ↓
+Commit
+  ↓
+Pull Request
+  ↓
+Implementation
+  ↓
+Test
+  ↓
+Evidence
+```
+
+This supports individual accountability and project traceability.
+
+---
+
+# 🚧 Development Roadmap
+
+## Phase 1 — Requirements & Design
+
+* [ ] Define functional requirements
+* [ ] Define non-functional requirements
+* [ ] Define acceptance criteria
+* [ ] Create requirements traceability
+* [ ] Compare alternative approaches
+* [ ] Finalize system architecture
+* [ ] Document architecture decisions
+
+## Phase 2 — Policy Foundation
+
+* [ ] Define policy categories
+* [ ] Define policy IDs
+* [ ] Define severity levels
+* [ ] Define remediation format
+* [ ] Implement security policies
+* [ ] Implement compliance policies
+* [ ] Implement cost/governance policies
+* [ ] Create compliant Terraform scenarios
+* [ ] Create non-compliant Terraform scenarios
+
+## Phase 3 — Core Enforcement
+
+* [ ] Terraform validation
+* [ ] Terraform plan generation
+* [ ] Plan JSON generation
+* [ ] OPA integration
+* [ ] Rego policies
+* [ ] Conftest integration
+* [ ] PASS/FAIL decision
+* [ ] Violation evidence
+
+## Phase 4 — CI/CD
+
+* [ ] GitHub Actions workflow
+* [ ] Pull-request policy validation
+* [ ] Policy-based pipeline failure
+* [ ] Deployment gating
+* [ ] Evidence collection
+* [ ] Reproducible execution
+
+## Phase 5 — Testing
+
+* [ ] Unit tests
+* [ ] Positive test cases
+* [ ] Negative test cases
+* [ ] Integration tests
+* [ ] End-to-end tests
+* [ ] FAIL → FIX → PASS demonstration
+
+## Phase 6 — Evaluation
+
+* [ ] Create controlled evaluation corpus
+* [ ] Measure detection rate
+* [ ] Measure false-positive rate
+* [ ] Measure block rate
+* [ ] Measure policy coverage
+* [ ] Measure pipeline overhead
+* [ ] Analyze results
+* [ ] Document limitations
+
+---
+
+# 📈 Review & Evaluation Evidence
+
+The project is developed with evidence-based evaluation in mind.
+
+```text
+Requirements
+    ↓
+Architecture
+    ↓
+Design Decisions
+    ↓
+Implementation
+    ↓
+Tests
+    ↓
+CI/CD Runs
+    ↓
+Violation Reports
+    ↓
+Evaluation Results
+    ↓
+Demonstration
+```
+
+Important evidence includes:
+
+* Git commits
+* GitHub Issues
+* Pull Requests
+* Source code
+* Test results
+* CI/CD execution logs
+* Terraform scenarios
+* Policy evaluation results
+* Experimental measurements
+* Architecture documentation
+* Research documentation
+
+---
+
+# 📊 Current Project Status
+
+**Project Stage:** Capstone Project 1 — Review 2
+
+The project is currently being developed as a working prototype.
+
+The repository structure, requirements, architecture, policies, testing framework, CI/CD integration, and evaluation components will be progressively implemented and validated.
+
+Implementation claims will be considered complete only after they are supported by actual code, test results, and reproducible evidence.
+
+---
+
+# 🔮 Future Extensions
+
+The following areas may be explored after the core framework is stable:
+
+* Policy authoring assistance
+* AI-assisted policy generation
+* Broader cloud-resource coverage
+* Additional policy packs
+* Advanced policy visualization
+* Multi-cloud extensions
+* Runtime drift detection
+* Integration with additional CI/CD platforms
+
+These are **not required for the core project** and will only be considered if they provide clear technical or research value.
+
+---
+
+# 📜 Academic Project
+
+This project is developed as an academic capstone project in **Software Systems Engineering**.
+
+The framework emphasizes:
+
+```text
+Engineering Design
+        +
+Implementation
+        +
+Security
+        +
+Automation
+        +
+Testing
+        +
+Experimental Evaluation
+```
+
+---
+
+# ⭐ Core Concept
+
+```text
+                          TERRAFORM
+                             │
+                             ▼
+                       TERRAFORM PLAN
+                             │
+                             ▼
+                          PLAN JSON
+                             │
+                             ▼
+                  ┌─────────────────────┐
+                  │  POLICY ENFORCEMENT │
+                  │                     │
+                  │     OPA + Rego      │
+                  │         +           │
+                  │      Conftest       │
+                  └──────────┬──────────┘
+                             │
+                  ┌──────────┼──────────┐
+                  ▼          ▼          ▼
+              Security   Compliance   Cost /
+              Policies    Policies   Governance
+                  │          │          │
+                  └──────────┼──────────┘
+                             ▼
+                       POLICY DECISION
+                         /          \
+                        /            \
+                     PASS            FAIL
+                      │                │
+                      ▼                ▼
+               CONTINUE PIPELINE     BLOCK
+                      │                │
+                      ▼                ▼
+                 DEPLOYMENT        EVIDENCE
+                                    +
+                                 REMEDIATION
 ```
 
 ## **Policy → Resource → Decision → Evidence**
 
----
-
-## 📌 Academic Project
-
-**Automated Policy Enforcement Framework for Secure Infrastructure-as-Code**
-
-Developed as an academic capstone project focused on **DevSecOps, Infrastructure-as-Code security, policy automation, and cloud infrastructure governance**.
+> **Build securely. Validate before deployment. Enforce through CI/CD.**
