@@ -1,0 +1,71 @@
+name: Secure IaC Policy Check
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  policy-check:
+    name: OPA / Conftest Policy Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Conftest
+        shell: bash
+        run: |
+          CONFTEST_VERSION="0.70.1"
+          curl -fsSL \
+            "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
+            -o conftest.tar.gz
+
+          tar -xzf conftest.tar.gz
+          sudo mv conftest /usr/local/bin/conftest
+          rm conftest.tar.gz
+
+      - name: Verify Conftest
+        run: conftest --version
+
+      - name: Validate Rego policies
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
+            check /workspace/policies/security/unrestricted-ssh.rego
+
+      - name: Verify non-compliant configuration is blocked
+        shell: bash
+        run: |
+          set +e
+          conftest test \
+            tests/fixtures/non-compliant/plan.json \
+            --policy policies \
+            --output json > non_compliant_result.json
+
+          EXIT_CODE=$?
+
+          cat non_compliant_result.json
+
+          if [ "$EXIT_CODE" -eq 0 ]; then
+            echo "ERROR: Non-compliant configuration was not blocked."
+            exit 1
+          fi
+
+          echo "Expected result confirmed: non-compliant configuration was blocked."
+
+      - name: Verify compliant configuration passes
+        run: |
+          conftest test \
+            tests/fixtures/compliant/plan.json \
+            --policy policies \
+            --output json
