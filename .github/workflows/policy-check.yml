@@ -58,7 +58,8 @@ jobs:
             check \
             /workspace/policies/security/unrestricted-ssh.rego \
             /workspace/policies/security/public-s3.rego \
-            /workspace/policies/security/encryption.rego
+            /workspace/policies/security/encryption.rego \
+            /workspace/policies/compliance/required-tags.rego
 
       - name: Verify non-compliant SSH configuration is blocked
         shell: bash
@@ -138,5 +139,32 @@ jobs:
         run: |
           conftest test \
             tests/fixtures/compliant/encrypted-storage-plan.json \
+            --policy policies \
+            --output json
+
+      - name: Verify non-compliant mandatory tags configuration is blocked
+        shell: bash
+        run: |
+          set +e
+          conftest test \
+            tests/fixtures/non-compliant/missing-tags-plan.json \
+            --policy policies \
+            --output json > non_compliant_tags_result.json
+
+          EXIT_CODE=$?
+
+          cat non_compliant_tags_result.json
+
+          if [ "$EXIT_CODE" -eq 0 ]; then
+            echo "ERROR: Missing mandatory tags configuration was not blocked."
+            exit 1
+          fi
+
+          echo "Expected result confirmed: missing mandatory tags configuration was blocked."
+
+      - name: Verify compliant mandatory tags configuration passes
+        run: |
+          conftest test \
+            tests/fixtures/compliant/required-tags-plan.json \
             --policy policies \
             --output json
