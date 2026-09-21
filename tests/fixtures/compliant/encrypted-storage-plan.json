@@ -15,8 +15,7 @@
           "size": 20,
           "encrypted": true,
           "tags": {
-            "Environment": "test",
-            "Project": "secure-iac"
+            "Environment": "test", "Owner": "platform-team", "Project": "secure-iac"
           }
         }
       }

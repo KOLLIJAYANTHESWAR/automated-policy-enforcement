@@ -13,8 +13,7 @@
         "after": {
           "bucket": "secure-iac-public-s3",
           "tags": {
-            "Environment": "test",
-            "Project": "secure-iac"
+            "Environment": "test", "Owner": "platform-team", "Project": "secure-iac"
           }
         }
       }
