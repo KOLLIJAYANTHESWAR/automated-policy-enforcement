@@ -55,7 +55,10 @@ jobs:
           docker run --rm \
             -v "${{ github.workspace }}:/workspace" \
             openpolicyagent/opa:1.20.2 \
-            check /workspace/policies/security/unrestricted-ssh.rego /workspace/policies/security/public-s3.rego
+            check \
+            /workspace/policies/security/unrestricted-ssh.rego \
+            /workspace/policies/security/public-s3.rego \
+            /workspace/policies/security/encryption.rego
 
       - name: Verify non-compliant SSH configuration is blocked
         shell: bash
@@ -108,5 +111,32 @@ jobs:
         run: |
           conftest test \
             tests/fixtures/compliant/private-s3-plan.json \
+            --policy policies \
+            --output json
+
+      - name: Verify non-compliant encryption configuration is blocked
+        shell: bash
+        run: |
+          set +e
+          conftest test \
+            tests/fixtures/non-compliant/unencrypted-storage-plan.json \
+            --policy policies \
+            --output json > non_compliant_encryption_result.json
+
+          EXIT_CODE=$?
+
+          cat non_compliant_encryption_result.json
+
+          if [ "$EXIT_CODE" -eq 0 ]; then
+            echo "ERROR: Unencrypted storage configuration was not blocked."
+            exit 1
+          fi
+
+          echo "Expected result confirmed: unencrypted storage configuration was blocked."
+
+      - name: Verify compliant encryption configuration passes
+        run: |
+          conftest test \
+            tests/fixtures/compliant/encrypted-storage-plan.json \
             --policy policies \
             --output json
