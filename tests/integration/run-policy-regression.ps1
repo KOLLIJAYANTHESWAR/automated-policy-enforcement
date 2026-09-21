@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $PolicyDirectory = Join-Path $RepoRoot "policies"
@@ -7,32 +7,32 @@ $FixtureDirectory = Join-Path $RepoRoot "tests\fixtures"
 $NonCompliantTests = @(
     @{
         Name = "SEC-001 Unrestricted SSH"
-        File = "non-compliant\plan.json"
+        File = "non-compliant/plan.json"
         PolicyId = "SEC-001"
     },
     @{
         Name = "SEC-002 Public S3"
-        File = "non-compliant\public-s3-plan.json"
+        File = "non-compliant/public-s3-plan.json"
         PolicyId = "SEC-002"
     },
     @{
         Name = "SEC-003 Unencrypted Storage"
-        File = "non-compliant\unencrypted-storage-plan.json"
+        File = "non-compliant/unencrypted-storage-plan.json"
         PolicyId = "SEC-003"
     },
     @{
         Name = "COMP-001 Missing Mandatory Tags"
-        File = "non-compliant\missing-tags-plan.json"
+        File = "non-compliant/missing-tags-plan.json"
         PolicyId = "COMP-001"
     },
     @{
         Name = "COMP-002 Unauthorized Region"
-        File = "non-compliant\unauthorized-region-plan.json"
+        File = "non-compliant/unauthorized-region-plan.json"
         PolicyId = "COMP-002"
     },
     @{
         Name = "GOV-001 Restricted Instance"
-        File = "non-compliant\restricted-instance-plan.json"
+        File = "non-compliant/restricted-instance-plan.json"
         PolicyId = "GOV-001"
     }
 )
@@ -40,27 +40,27 @@ $NonCompliantTests = @(
 $CompliantTests = @(
     @{
         Name = "SEC-001 Restricted SSH"
-        File = "compliant\plan.json"
+        File = "compliant/plan.json"
     },
     @{
         Name = "SEC-002 Private S3"
-        File = "compliant\private-s3-plan.json"
+        File = "compliant/private-s3-plan.json"
     },
     @{
         Name = "SEC-003 Encrypted Storage"
-        File = "compliant\encrypted-storage-plan.json"
+        File = "compliant/encrypted-storage-plan.json"
     },
     @{
         Name = "COMP-001 Required Tags"
-        File = "compliant\required-tags-plan.json"
+        File = "compliant/required-tags-plan.json"
     },
     @{
         Name = "COMP-002 Approved Region"
-        File = "compliant\approved-region-plan.json"
+        File = "compliant/approved-region-plan.json"
     },
     @{
         Name = "GOV-001 Approved Instance"
-        File = "compliant\approved-instance-plan.json"
+        File = "compliant/approved-instance-plan.json"
     }
 )
 
