@@ -1,0 +1,27 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.16.3",
+  "resource_changes": [
+    {
+      "address": "aws_instance.restricted_instance",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "restricted_instance",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "ami": "ami-0123456789abcdef0",
+          "instance_type": "t2.micro",
+          "tags": {
+            "Environment": "test",
+            "Owner": "platform-team",
+            "Project": "secure-iac"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -60,7 +60,8 @@ jobs:
             /workspace/policies/security/public-s3.rego \
             /workspace/policies/security/encryption.rego \
             /workspace/policies/compliance/required-tags.rego \
-            /workspace/policies/compliance/approved-region.rego
+            /workspace/policies/compliance/approved-region.rego \
+            /workspace/policies/governance/resource-restrictions.rego
 
       - name: Verify non-compliant SSH configuration is blocked
         shell: bash
@@ -193,5 +194,31 @@ jobs:
         run: |
           conftest test \
             tests/fixtures/compliant/approved-region-plan.json \
+            --policy policies \
+            --output json
+      - name: Verify non-compliant restricted resource configuration is blocked
+        shell: bash
+        run: |
+          set +e
+          conftest test \
+            tests/fixtures/non-compliant/restricted-instance-plan.json \
+            --policy policies \
+            --output json > non_compliant_governance_result.json
+
+          EXIT_CODE=$?
+
+          cat non_compliant_governance_result.json
+
+          if [ "$EXIT_CODE" -eq 0 ]; then
+            echo "ERROR: Restricted resource configuration was not blocked."
+            exit 1
+          fi
+
+          echo "Expected result confirmed: restricted resource configuration was blocked."
+
+      - name: Verify compliant restricted resource configuration passes
+        run: |
+          conftest test \
+            tests/fixtures/compliant/approved-instance-plan.json \
             --policy policies \
             --output json
