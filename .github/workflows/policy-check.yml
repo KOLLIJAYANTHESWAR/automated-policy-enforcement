@@ -55,31 +55,58 @@ jobs:
           docker run --rm \
             -v "${{ github.workspace }}:/workspace" \
             openpolicyagent/opa:1.20.2 \
-            check /workspace/policies/security/unrestricted-ssh.rego
+            check /workspace/policies/security/unrestricted-ssh.rego /workspace/policies/security/public-s3.rego
 
-      - name: Verify non-compliant configuration is blocked
+      - name: Verify non-compliant SSH configuration is blocked
         shell: bash
         run: |
           set +e
           conftest test \
             tests/fixtures/non-compliant/plan.json \
             --policy policies \
-            --output json > non_compliant_result.json
+            --output json > non_compliant_ssh_result.json
 
           EXIT_CODE=$?
 
-          cat non_compliant_result.json
+          cat non_compliant_ssh_result.json
 
           if [ "$EXIT_CODE" -eq 0 ]; then
-            echo "ERROR: Non-compliant configuration was not blocked."
+            echo "ERROR: Non-compliant SSH configuration was not blocked."
             exit 1
           fi
 
-          echo "Expected result confirmed: non-compliant configuration was blocked."
+          echo "Expected result confirmed: non-compliant SSH configuration was blocked."
 
-      - name: Verify compliant configuration passes
+      - name: Verify compliant SSH configuration passes
         run: |
           conftest test \
             tests/fixtures/compliant/plan.json \
+            --policy policies \
+            --output json
+
+      - name: Verify non-compliant S3 configuration is blocked
+        shell: bash
+        run: |
+          set +e
+          conftest test \
+            tests/fixtures/non-compliant/public-s3-plan.json \
+            --policy policies \
+            --output json > non_compliant_s3_result.json
+
+          EXIT_CODE=$?
+
+          cat non_compliant_s3_result.json
+
+          if [ "$EXIT_CODE" -eq 0 ]; then
+            echo "ERROR: Public S3 configuration was not blocked."
+            exit 1
+          fi
+
+          echo "Expected result confirmed: public S3 configuration was blocked."
+
+      - name: Verify compliant S3 configuration passes
+        run: |
+          conftest test \
+            tests/fixtures/compliant/private-s3-plan.json \
             --policy policies \
             --output json
