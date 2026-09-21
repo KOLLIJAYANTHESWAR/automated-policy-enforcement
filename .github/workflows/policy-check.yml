@@ -25,9 +25,23 @@ jobs:
         shell: bash
         run: |
           CONFTEST_VERSION="0.70.1"
-          curl -fsSL \
-            "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
-            -o conftest.tar.gz
+          DOWNLOAD_URL="https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+
+          for attempt in 1 2 3; do
+            echo "Downloading Conftest (attempt ${attempt}/3)..."
+
+            if curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 120 \
+              "$DOWNLOAD_URL" -o conftest.tar.gz; then
+              break
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "ERROR: Failed to download Conftest after 3 attempts."
+              exit 1
+            fi
+
+            sleep 10
+          done
 
           tar -xzf conftest.tar.gz
           sudo mv conftest /usr/local/bin/conftest
