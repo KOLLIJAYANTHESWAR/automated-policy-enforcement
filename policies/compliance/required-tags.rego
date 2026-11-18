@@ -9,10 +9,11 @@ taggable_resource_types := {
 	"aws_ebs_volume",
 }
 
-# Lifecycle helper: Evaluates creates and updates, excludes pure deletions.
+# Lifecycle helper: Evaluates creates and updates, excludes pure deletions and no-ops.
 is_created_or_updated(resource) if {
 	action := resource.change.actions[_]
 	action != "delete"
+	action != "no-op"
 	resource.change.after != null
 }
 

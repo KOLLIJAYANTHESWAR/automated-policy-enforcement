@@ -38,10 +38,8 @@ test_sec_003_ebs_encryption_disabled if {
 	violations[0].severity == "HIGH"
 }
 
-# Known limitation test: SEC-003 requires explicit `encrypted == false`.
-# If the `encrypted` attribute is absent from `change.after`, the current
-# production policy does not flag it even though AWS defaults may be unencrypted.
-test_sec_003_missing_encryption_attribute_limitation if {
+# Phase 2.3: Missing encrypted attribute is now detected.
+test_sec_003_missing_encryption_attribute if {
 	mock_input := {"resource_changes": [{
 		"type": "aws_ebs_volume",
 		"address": "aws_ebs_volume.missing_encrypted_attr",
@@ -52,9 +50,11 @@ test_sec_003_missing_encryption_attribute_limitation if {
 	}]}
 
 	violations := [v | some v in deny with input as mock_input; v.policy_id == "SEC-003"]
-	count(violations) == 0
+	count(violations) == 1
+	violations[0].resource == "aws_ebs_volume.missing_encrypted_attr"
 }
 
+# Phase 2.3: Null encrypted value is now detected.
 test_sec_003_null_encryption_value if {
 	mock_input := {"resource_changes": [{
 		"type": "aws_ebs_volume",
@@ -69,7 +69,8 @@ test_sec_003_null_encryption_value if {
 	}]}
 
 	violations := [v | some v in deny with input as mock_input; v.policy_id == "SEC-003"]
-	count(violations) == 0
+	count(violations) == 1
+	violations[0].resource == "aws_ebs_volume.null_encrypted"
 }
 
 test_sec_003_unrelated_resource_type if {
@@ -106,4 +107,3 @@ test_sec_003_destroy_operation if {
 	violations := [v | some v in deny with input as mock_input; v.policy_id == "SEC-003"]
 	count(violations) == 0
 }
-

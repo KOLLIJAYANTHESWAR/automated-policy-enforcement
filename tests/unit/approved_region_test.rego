@@ -25,6 +25,7 @@ test_comp_002_unauthorized_region if {
 	violations[0].msg == "COMP-002: AWS provider is configured for an unauthorized region."
 }
 
+# Phase 2.3: Missing region expression is now detected.
 test_comp_002_missing_region_expression if {
 	mock_input := {"configuration": {"provider_config": {"aws": {
 		"name": "aws",
@@ -32,7 +33,8 @@ test_comp_002_missing_region_expression if {
 	}}}}
 
 	violations := [v | some v in deny with input as mock_input; v.policy_id == "COMP-002"]
-	count(violations) == 0
+	count(violations) == 1
+	violations[0].msg == "COMP-002: AWS provider has no region configuration."
 }
 
 test_comp_002_null_region if {
@@ -56,18 +58,16 @@ test_comp_002_unrelated_provider_type if {
 	count(violations) == 0
 }
 
-# Known limitation test: COMP-002 relies on `expressions.region.constant_value`.
-# When the region is parameterized using a variable (e.g. `var.aws_region`),
-# Terraform outputs `references` instead of `constant_value`, so the current
-# production policy does not detect the unauthorized region.
-test_comp_002_variable_region_limitation if {
+# Phase 2.3: Variable-based region is now detected.
+test_comp_002_variable_region if {
 	mock_input := {"configuration": {"provider_config": {"aws": {
 		"name": "aws",
 		"expressions": {"region": {"references": ["var.aws_region"]}},
 	}}}}
 
 	violations := [v | some v in deny with input as mock_input; v.policy_id == "COMP-002"]
-	count(violations) == 0
+	count(violations) == 1
+	violations[0].msg == "COMP-002: AWS provider region is set via variable and cannot be statically verified."
 }
 
 test_comp_002_no_configuration_block if {
@@ -83,4 +83,3 @@ test_comp_002_no_configuration_block if {
 	violations := [v | some v in deny with input as mock_input; v.policy_id == "COMP-002"]
 	count(violations) == 0
 }
-

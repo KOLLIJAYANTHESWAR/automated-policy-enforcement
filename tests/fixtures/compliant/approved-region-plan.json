@@ -23,9 +23,7 @@
       "name": "approved_region",
       "provider_name": "registry.terraform.io/hashicorp/aws",
       "change": {
-        "actions": [
-          "create"
-        ],
+        "actions": ["create"],
         "before": null,
         "after": {
           "bucket": "secure-iac-approved-region",
@@ -34,6 +32,24 @@
             "Owner": "platform-team",
             "Project": "secure-iac"
           }
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_public_access_block.approved_region",
+      "mode": "managed",
+      "type": "aws_s3_bucket_public_access_block",
+      "name": "approved_region",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-approved-region",
+          "block_public_acls": true,
+          "block_public_policy": true,
+          "ignore_public_acls": true,
+          "restrict_public_buckets": true
         }
       }
     }

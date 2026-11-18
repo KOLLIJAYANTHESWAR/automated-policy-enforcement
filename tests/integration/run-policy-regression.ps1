@@ -26,13 +26,43 @@ $NonCompliantTests = @(
         PolicyId = "SEC-001"
     },
     @{
+        Name = "SEC-001 Unrestricted SSH IPv6"
+        File = "non-compliant/open-ssh-ipv6-plan.json"
+        PolicyId = "SEC-001"
+    },
+    @{
         Name = "SEC-002 Public S3"
         File = "non-compliant/public-s3-plan.json"
         PolicyId = "SEC-002"
     },
     @{
+        Name = "SEC-002 Partial Public S3"
+        File = "non-compliant/partial-s3-plan.json"
+        PolicyId = "SEC-002"
+    },
+    @{
+        Name = "SEC-002 Missing S3 Public Access Block"
+        File = "non-compliant/missing-s3-block-plan.json"
+        PolicyId = "SEC-002"
+    },
+    @{
+        Name = "SEC-002 S3 Mismatched Public Access Block"
+        File = "non-compliant/s3-mismatched-block-plan.json"
+        PolicyId = "SEC-002"
+    },
+    @{
+        Name = "SEC-002 Multiple S3 Buckets Partial Protection"
+        File = "non-compliant/s3-two-buckets-partial-block-plan.json"
+        PolicyId = "SEC-002"
+    },
+    @{
         Name = "SEC-003 Unencrypted Storage"
         File = "non-compliant/unencrypted-storage-plan.json"
+        PolicyId = "SEC-003"
+    },
+    @{
+        Name = "SEC-003 Storage Encryption Key Missing"
+        File = "non-compliant/missing-encryption-plan.json"
         PolicyId = "SEC-003"
     },
     @{
@@ -56,6 +86,11 @@ $NonCompliantTests = @(
         PolicyId = "COMP-002"
     },
     @{
+        Name = "COMP-002 Variable Region Reference"
+        File = "non-compliant/variable-region-plan.json"
+        PolicyId = "COMP-002"
+    },
+    @{
         Name = "GOV-001 Restricted Instance"
         File = "non-compliant/restricted-instance-plan.json"
         PolicyId = "GOV-001"
@@ -70,6 +105,10 @@ $CompliantTests = @(
     @{
         Name = "SEC-002 Private S3"
         File = "compliant/private-s3-plan.json"
+    },
+    @{
+        Name = "SEC-002 Multiple S3 Buckets Separate Blocks"
+        File = "compliant/s3-two-buckets-compliant-plan.json"
     },
     @{
         Name = "SEC-003 Encrypted Storage"

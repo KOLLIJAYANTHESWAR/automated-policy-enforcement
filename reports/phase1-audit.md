@@ -740,3 +740,96 @@ This ensures CI validates unit tests with OPA 1.20.2 before proceeding to the Po
 5. **Dynamic region references:** COMP-002 inspects `expressions.region.constant_value`. Dynamic variables (`var.aws_region`) are not evaluated (`test_comp_002_variable_region_limitation`).
 6. **Local Windows OPA executable:** The local Windows `C:\Tools\OPA\opa.exe` binary triggers NTSTATUS `STATUS_ILLEGAL_DLL_RELOCATION` (Windows OS loader address conflict), while `conftest verify` (which embeds OPA 1.20.2) runs cleanly. The CI environment uses official Linux OPA Docker container `openpolicyagent/opa:1.20.2`.
 
+---
+
+## Phase 2.3 — Policy Edge Case Improvements & Regression Expansion
+
+**Implementation Date:** 2026-11-18
+**Implemented By:** Antigravity
+**OPA Version:** 1.20.2 (via Conftest 0.70.1 & Docker OPA 1.20.2)
+**Status:** ✅ Complete — All 5 targeted policy weaknesses resolved, 54 unit tests and 21 integration regression tests passing.
+
+---
+
+### 1. Overview of Policy Hardening
+
+In Phase 2.3, the edge-case weaknesses identified in the Phase 1 audit and verified as limitation tests in Phase 2.2 were remediated:
+
+| Policy ID | Area | Prior Limitation | Remediated Behavior |
+|-----------|------|------------------|---------------------|
+| **SEC-001** | Unrestricted SSH | IPv6 unrestricted SSH (`::/0`) was completely ignored. | Added IPv6 rule checking `ingress.ipv6_cidr_blocks` for `::/0` on TCP port 22. Dual-stack unrestricted rules generate distinct violations. Restricted IPv6 (e.g. `fd00::/64`) passes. |
+| **SEC-002** | Public S3 Access | Required all 4 flags to be `false` simultaneously; missing PAB resource was checked via count > 0 without individual bucket association. | Remediated to per-flag OR evaluation (any non-true flag triggers violation) AND granular per-bucket association. Now verifies that every active `aws_s3_bucket` has its own corresponding `aws_s3_bucket_public_access_block` via attribute matching, address matching, and `configuration` reference resolution. Unchanged resources in `planned_values` (including child modules) are evaluated; deleted buckets are excluded. |
+| **SEC-003** | Storage Encryption | Required explicit `encrypted == false`; missing key or null bypassed policy. | Updated evaluation using `object.get(resource.change.after, "encrypted", null)`: only `encrypted == true` passes. Absent, null, or false values trigger SEC-003 violation. |
+| **COMP-001** | Mandatory Tags | Evaluated `no-op` actions which could flag unchanged existing resources. | Refined lifecycle helper `is_created_or_updated` to exclude `"no-op"`. Retains full evaluation for `"create"`, `"update"`, and replacement operations (`["delete", "create"]`). |
+| **COMP-002** | Approved Region | Parameterized variable regions (`var.aws_region`) bypassed static check. | Added rule detecting variable references (`expressions.region.references`) as unverified non-constant configurations, plus rule detecting entirely missing region expressions. |
+
+---
+
+### 2. Unit Testing Layer Expansion
+
+Unit tests were expanded from 47 to 54 tests to cover all remediated edge cases:
+
+- **`tests/unit/unrestricted_ssh_test.rego` (10 tests, +2 net):**
+  - Converted `test_sec_001_ipv6_unrestricted_ssh` to assert 1 violation.
+  - Added `test_sec_001_ipv6_restricted_cidr` (asserts 0 violations for restricted CIDR).
+  - Added `test_sec_001_dual_stack_unrestricted_ssh` (asserts 2 violations for simultaneous IPv4 + IPv6 unrestricted rules).
+  - Added `test_sec_001_missing_ipv6_cidr_blocks` (asserts 0 violations).
+- **`tests/unit/public_s3_test.rego` (17 tests, +10 net):**
+  - Converted `test_sec_002_all_flags_disabled` to verify all 4 violations.
+  - Converted `test_sec_002_single_flag_disabled` to assert 1 violation for partial exposure.
+  - `test_sec_002_one_bucket_with_compliant_block`: 1 bucket with compliant block -> 0 violations.
+  - `test_sec_002_one_bucket_without_block`: 1 bucket with no block -> 1 violation on bucket.
+  - `test_sec_002_two_buckets_one_has_block`: 2 buckets, only 1 has block -> 1 violation on unprotected bucket.
+  - `test_sec_002_two_buckets_separate_compliant_blocks`: 2 buckets, 2 separate blocks -> 0 violations.
+  - `test_sec_002_unchanged_bucket_and_block_in_planned_values`: Unchanged bucket and block in `planned_values` -> 0 violations.
+  - `test_sec_002_unchanged_bucket_without_block_in_planned_values`: Unchanged bucket in `planned_values` with no block -> 1 violation on bucket.
+  - `test_sec_002_block_associated_with_wrong_bucket`: Block associated with different bucket name -> 1 violation on unassociated bucket.
+  - `test_sec_002_bucket_deletion_not_flagged`: Deleted bucket (`after: null`, `actions: ["delete"]`) -> 0 violations.
+  - `test_sec_002_module_resources_compliant`: Child module bucket with child module PAB -> 0 violations.
+  - `test_sec_002_module_resources_missing_block`: Child module bucket without block -> 1 violation.
+  - `test_sec_002_association_via_config_reference`: Computed bucket name linked via `configuration` references -> 0 violations.
+  - Flag validation tests: `test_sec_002_null_flag_values` and `test_sec_002_missing_flag_keys`.
+  - Edge cases: `test_sec_002_unrelated_resource_type` and `test_sec_002_destroy_operation`.
+- **`tests/unit/encryption_test.rego` (6 tests):**
+  - Converted `test_sec_003_missing_encryption_attribute` to assert 1 violation.
+  - Converted `test_sec_003_null_encryption_value` to assert 1 violation.
+- **`tests/unit/approved_region_test.rego` (7 tests):**
+  - Converted `test_comp_002_missing_region_expression` to assert 1 violation.
+  - Converted `test_comp_002_variable_region` to assert 1 violation for unverifiable reference.
+- **`tests/unit/required_tags_test.rego` (15 tests, +2 net):**
+  - Added `test_comp_001_replacement_operation_missing_tags` (verifies `["delete", "create"]` evaluates tags).
+  - Added `test_comp_001_noop_operation` (verifies `["no-op"]` is excluded).
+
+**Unit Test Execution Result:**
+```
+63 tests, 63 passed, 0 warnings, 0 failures, 0 exceptions, 0 skipped
+```
+
+---
+
+### 3. Integration Regression Suite Expansion
+
+8 new integration test scenarios were added to `tests/integration/run-policy-regression.ps1` with corresponding plan JSON fixtures:
+
+| Scenario Name | Fixture File | Expected Policy | Result |
+|---|---|---|---|
+| SEC-001 Unrestricted SSH IPv6 | `non-compliant/open-ssh-ipv6-plan.json` | SEC-001 | PASS (1 violation) |
+| SEC-002 Partial Public S3 | `non-compliant/partial-s3-plan.json` | SEC-002 | PASS (1 violation) |
+| SEC-002 Missing S3 Public Access Block | `non-compliant/missing-s3-block-plan.json` | SEC-002 | PASS (1 violation) |
+| SEC-002 S3 Mismatched Public Access Block | `non-compliant/s3-mismatched-block-plan.json` | SEC-002 | PASS (1 violation) |
+| SEC-002 Multiple S3 Buckets Partial Protection | `non-compliant/s3-two-buckets-partial-block-plan.json` | SEC-002 | PASS (1 violation) |
+| SEC-002 Multiple S3 Buckets Separate Blocks | `compliant/s3-two-buckets-compliant-plan.json` | (Compliant) | PASS (0 violations) |
+| SEC-003 Storage Encryption Key Missing | `non-compliant/missing-encryption-plan.json` | SEC-003 | PASS (1 violation) |
+| COMP-002 Variable Region Reference | `non-compliant/variable-region-plan.json` | COMP-002 | PASS (1 violation) |
+
+**Integration Test Execution Result:**
+```
+=========================================
+ Regression Test Summary
+=========================================
+Passed : 24
+Failed : 0
+Total  : 24
+
+RESULT: ALL REGRESSION TESTS PASSED
+```

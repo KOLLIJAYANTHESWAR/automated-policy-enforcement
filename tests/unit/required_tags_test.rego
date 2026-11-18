@@ -272,3 +272,57 @@ test_comp_001_update_operation_with_missing_tag if {
 	violations[0].msg == "COMP-001: Mandatory tag 'Owner' is missing."
 }
 
+# Phase 2.3: Replacement operations (delete+create) should still check tags.
+test_comp_001_replacement_operation_missing_tags if {
+	mock_input := {"resource_changes": [{
+		"type": "aws_s3_bucket",
+		"address": "aws_s3_bucket.replaced",
+		"change": {
+			"actions": ["delete", "create"],
+			"before": {
+				"bucket": "old-bucket",
+				"tags": {
+					"Environment": "test",
+					"Owner": "team",
+					"Project": "secure-iac",
+				},
+			},
+			"after": {
+				"bucket": "new-bucket",
+				"tags": {
+					"Environment": "test",
+				},
+			},
+		},
+	}]}
+
+	violations := [v | some v in deny with input as mock_input; v.policy_id == "COMP-001"]
+	count(violations) == 2
+}
+
+# Phase 2.3: No-op operations should NOT check tags (resource is unchanged).
+test_comp_001_noop_operation if {
+	mock_input := {"resource_changes": [{
+		"type": "aws_s3_bucket",
+		"address": "aws_s3_bucket.unchanged",
+		"change": {
+			"actions": ["no-op"],
+			"before": {
+				"bucket": "bucket",
+				"tags": {
+					"Owner": "team",
+				},
+			},
+			"after": {
+				"bucket": "bucket",
+				"tags": {
+					"Owner": "team",
+				},
+			},
+		},
+	}]}
+
+	violations := [v | some v in deny with input as mock_input; v.policy_id == "COMP-001"]
+	count(violations) == 0
+}
+

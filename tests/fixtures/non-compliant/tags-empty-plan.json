@@ -15,7 +15,23 @@
           "tags": {}
         }
       }
+    },
+    {
+      "address": "aws_s3_bucket_public_access_block.empty_tags",
+      "mode": "managed",
+      "type": "aws_s3_bucket_public_access_block",
+      "name": "empty_tags",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-empty-tags",
+          "block_public_acls": true,
+          "block_public_policy": true,
+          "ignore_public_acls": true,
+          "restrict_public_buckets": true
+        }
+      }
     }
   ]
 }
-
