@@ -1,0 +1,21 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.16.3",
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.empty_tags",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "empty_tags",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-empty-tags",
+          "tags": {}
+        }
+      }
+    }
+  ]
+}
+

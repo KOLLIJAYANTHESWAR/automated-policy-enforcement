@@ -63,6 +63,13 @@ jobs:
             /workspace/policies/compliance/approved-region.rego \
             /workspace/policies/governance/resource-restrictions.rego
 
+      - name: Run OPA unit tests
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
+            test /workspace/policies /workspace/tests/unit -v
+
       - name: Run policy regression tests
         shell: pwsh
         run: |
