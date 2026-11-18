@@ -1,3 +1,4 @@
+
 name: Secure IaC Policy Check
 
 on:
@@ -30,8 +31,7 @@ jobs:
           for attempt in 1 2 3; do
             echo "Downloading Conftest (attempt ${attempt}/3)..."
 
-            if curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 120 \
-              "$DOWNLOAD_URL" -o conftest.tar.gz; then
+            if curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 120 "$DOWNLOAD_URL" -o conftest.tar.gz; then
               break
             fi
 
@@ -49,6 +49,15 @@ jobs:
 
       - name: Verify Conftest
         run: conftest --version
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+
+      - name: Verify Terraform
+        run: terraform version
 
       - name: Validate Rego policies
         run: |
@@ -74,3 +83,8 @@ jobs:
         shell: pwsh
         run: |
           ./tests/integration/run-policy-regression.ps1
+
+      - name: Generate and check real Terraform plans
+        shell: pwsh
+        run: |
+          ./scripts/generate-and-check-plans.ps1

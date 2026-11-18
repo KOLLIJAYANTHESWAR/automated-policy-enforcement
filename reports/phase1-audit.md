@@ -833,3 +833,74 @@ Total  : 24
 
 RESULT: ALL REGRESSION TESTS PASSED
 ```
+
+---
+
+## Phase 2.4 — Real Terraform Plan Generation & Policy Automation
+
+**Implementation Date:** 2026-11-18
+**Implemented By:** Antigravity
+**Terraform Version:** 1.16.3
+**AWS Provider Version:** ~> 6.65.0
+**Status:** ✅ Complete — Real plan generation pipeline operational across all 12 scenarios (12/12 passing).
+
+---
+
+### 1. Safe Offline Plan Generation Architecture
+
+Real Terraform plan generation executes entirely offline without making network requests to AWS and without provisioning cloud resources:
+
+- **Mock Credentials:** Injected via environment variables (`AWS_ACCESS_KEY_ID="mock_access_key"`, `AWS_SECRET_ACCESS_KEY="mock_secret_key"`, `AWS_DEFAULT_REGION="ap-south-1"`, `AWS_EC2_METADATA_DISABLED="true"`).
+- **Offline Provider Configuration:** All scenario configurations include provider flags to disable cloud calls:
+  - `skip_credentials_validation = true` (bypasses STS `GetCallerIdentity` call)
+  - `skip_requesting_account_id = true` (prevents querying AWS account ID)
+  - `skip_metadata_api_check = true` (disables EC2 Instance Metadata Service lookups)
+- **Provider Pinning:** Pinned to `hashicorp/aws` version `~> 6.65.0`.
+- **Non-Destructive Workflow:** Scenarios execute only `init -backend=false`, `validate`, `plan -refresh=false -out=tfplan`, and `show -json`. `terraform apply` and `terraform destroy` are never executed.
+
+---
+
+### 2. Automation Script (`scripts/generate-and-check-plans.ps1`)
+
+Automates dynamic scenario discovery and validation:
+- Discovers compliant scenarios under `terraform/scenarios/compliant/` and non-compliant under `terraform/scenarios/non-compliant/`.
+- Executes the complete pipeline per scenario: `init` -> `validate` -> `plan` -> `show -json` -> `conftest test`.
+- Compliant scenarios must pass policy evaluation with 0 violations.
+- Non-compliant scenarios must be blocked by policy.
+- Distinguishes expected policy blocks from tool execution/compilation errors.
+- Automatic cleanup of generated plan binaries and JSON plans in `finally` blocks.
+
+**Execution Result:**
+```
+============================================================
+ Plan Generation & Policy Enforcement Summary
+============================================================
+Passed : 12
+Failed : 0
+Total  : 12
+
+OVERALL RESULT: ALL SCENARIOS PASSED
+```
+
+---
+
+### 3. Local Execution Guide
+
+To run real Terraform plan generation and policy evaluation locally:
+```powershell
+powershell -NonInteractive -ExecutionPolicy Bypass -File scripts/generate-and-check-plans.ps1
+```
+
+---
+
+### 4. Important Operational Note on Cloud Deployment
+
+> [!IMPORTANT]
+> **Policy approval does not guarantee successful cloud deployment.**
+> Pre-deployment policy enforcement verifies that the infrastructure code complies with corporate security, compliance, and governance policies (e.g. mandatory tags, storage encryption, restricted SSH, approved instance types, and approved regions).
+> Passing policy checks does not guarantee that `terraform apply` will succeed in a target cloud account. Successful deployment additionally depends on runtime conditions not evaluated at plan-time, including:
+> - Valid and authorized cloud credentials.
+> - Sufficient AWS service quotas and account limits.
+> - Actual existence and availability of referenced AMIs, VPCs, and subnets in the target region.
+> - IAM permissions of the deploying identity to create the specified resources.
+```

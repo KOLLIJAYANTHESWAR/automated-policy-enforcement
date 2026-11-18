@@ -2,6 +2,9 @@
 **/.terraform/
 *.tfplan
 tfplan
+terraform/scenarios/**/plan.json
+terraform/scenarios/**/tfplan
+terraform/scenarios/**/.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 crash.log
