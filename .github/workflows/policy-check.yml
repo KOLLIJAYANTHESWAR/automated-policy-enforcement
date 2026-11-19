@@ -1,4 +1,3 @@
-
 name: Secure IaC Policy Check
 
 on:
@@ -88,6 +87,15 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/generate-and-check-plans.ps1
+
+      - name: Upload structured policy evaluation report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: policy-evaluation-report-${{ github.run_number }}
+          path: reports/policy-evaluation-report.json
+          if-no-files-found: warn
+          retention-days: 14
 
   deployment-gate:
     name: Deployment Gate (Simulation)

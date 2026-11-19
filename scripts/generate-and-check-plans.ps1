@@ -7,6 +7,7 @@ param(
     [string]$ScenariosRoot = "",
     [string]$PolicyDirectory = "",
     [string]$ProviderPluginDir = "",
+    [string]$ReportPath = "",
     [switch]$KeepArtifacts
 )
 
@@ -33,6 +34,22 @@ if (-not (Test-Path -LiteralPath $PolicyDirectory -PathType Container)) {
 }
 $ScenariosRoot = (Resolve-Path $ScenariosRoot).Path
 $PolicyDirectory = (Resolve-Path $PolicyDirectory).Path
+
+# Configure the persistent structured report location.
+if ([string]::IsNullOrWhiteSpace($ReportPath)) {
+    $ReportPath = Join-Path $RepoRoot "reports\policy-evaluation-report.json"
+}
+elseif (-not [System.IO.Path]::IsPathRooted($ReportPath)) {
+    $ReportPath = Join-Path $RepoRoot $ReportPath
+}
+
+$ReportDirectory = Split-Path -Parent $ReportPath
+
+if (-not (Test-Path -LiteralPath $ReportDirectory -PathType Container)) {
+    $null = New-Item -ItemType Directory -Path $ReportDirectory -Force
+}
+
+$ReportPath = [System.IO.Path]::GetFullPath($ReportPath)
 
 if (-not (Get-Command terraform -ErrorAction SilentlyContinue)) {
     throw "'terraform' executable was not found in PATH."
@@ -123,8 +140,10 @@ try {
         Write-Host "Processing: $ScenarioName" -ForegroundColor White
 
         $ScenarioStatus = "PASS"
-        $FailureReason = ""
-        $TempDir = $null
+	$FailureReason = ""
+	$PolicyEvaluationResult = "NOT_RUN"
+	$ScenarioViolations = @()
+	$TempDir = $null
         $OriginalLocation = Get-Location
         $PreviousTfDataDir = [System.Environment]::GetEnvironmentVariable("TF_DATA_DIR", "Process")
 
@@ -236,6 +255,29 @@ try {
                 }
             )
 
+            # Convert Conftest failures into structured resource-level violations.
+            $ScenarioViolations = @(
+                foreach ($Failure in $Failures) {
+                    $Metadata = $Failure.metadata
+                    [PSCustomObject]@{
+                        PolicyId = if ($Metadata.policy_id) { [string]$Metadata.policy_id } else { "UNKNOWN" }
+                        Policy = if ($Metadata.policy) { [string]$Metadata.policy } else { "Unknown Policy" }
+                        Severity = if ($Metadata.severity) { [string]$Metadata.severity } else { "UNSPECIFIED" }
+                        Resource = if ($Metadata.resource) { [string]$Metadata.resource } else { "UNKNOWN" }
+                        Message = [string]$Failure.msg
+                        Remediation = if ($Metadata.remediation) { [string]$Metadata.remediation } else { "No remediation guidance provided." }
+                    }
+                }
+            )
+
+            $PolicyEvaluationResult = if ($ConftestExitCode -eq 0 -and $Failures.Count -eq 0) {
+                "ALLOWED"
+            } elseif ($ConftestExitCode -eq 1 -and $Failures.Count -gt 0) {
+                "BLOCKED"
+            } else {
+                "ERROR"
+            }
+
             if ($Scenario.IsCompliant) {
                 if ($ConftestExitCode -eq 0 -and $Failures.Count -eq 0) {
                     Write-Host "  -> Result: PASS (Compliant configuration accepted, 0 violations)." -ForegroundColor Green
@@ -268,6 +310,7 @@ try {
             }
         } catch {
             $ScenarioStatus = "ERROR"
+            $PolicyEvaluationResult = "ERROR"
             $FailureReason = $_.ToString()
             Write-Host "  -> Tool Execution Error: $FailureReason" -ForegroundColor Red
             $FailedCount++
@@ -289,6 +332,9 @@ try {
             Scenario = $ScenarioName
             Category = $Scenario.Category
             Status = $ScenarioStatus
+            PolicyEvaluation = $PolicyEvaluationResult
+            ViolationCount = @($ScenarioViolations).Count
+            Violations = @($ScenarioViolations)
             Detail = $FailureReason
         }
     }
@@ -310,7 +356,45 @@ try {
         $ScriptExitCode = 1
     }
 
-    $Results | Format-Table -AutoSize
+    # Build and save the consolidated structured policy evaluation report.
+    $AllViolations = @(
+        foreach ($Result in $Results) { @($Result.Violations) }
+    )
+
+    $Report = [ordered]@{
+        schemaVersion = "1.0"
+        generatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
+        project = "Automated Policy Enforcement Framework"
+        overallStatus = if ($ScriptExitCode -eq 0) { "PASS" } else { "FAIL" }
+        summary = [ordered]@{
+            totalScenarios = $Scenarios.Count
+            passedScenarios = $PassedCount
+            failedScenarios = $FailedCount
+            compliantScenarios = $CompliantCount
+            nonCompliantScenarios = $NonCompliantCount
+            totalViolations = $AllViolations.Count
+            severityCounts = [ordered]@{
+                high = @($AllViolations | Where-Object { $_.Severity -eq "HIGH" }).Count
+                medium = @($AllViolations | Where-Object { $_.Severity -eq "MEDIUM" }).Count
+                low = @($AllViolations | Where-Object { $_.Severity -eq "LOW" }).Count
+                unspecified = @($AllViolations | Where-Object { $_.Severity -eq "UNSPECIFIED" }).Count
+            }
+        }
+        scenarios = @($Results)
+    }
+
+    $ReportJson = $Report | ConvertTo-Json -Depth 20
+    [System.IO.File]::WriteAllText($ReportPath, $ReportJson, $Utf8NoBom)
+
+    Write-Host ""
+    Write-Host "Structured policy report generated:" -ForegroundColor Green
+    Write-Host "  $ReportPath" -ForegroundColor Cyan
+    Write-Host "Total violations recorded: $($AllViolations.Count)"
+    Write-Host ""
+
+    $Results |
+        Select-Object Scenario, Category, Status, PolicyEvaluation, ViolationCount |
+        Format-Table -AutoSize
 } finally {
     # Restore all original process environment values, including unset values.
     foreach ($Name in $EnvironmentNames) {
