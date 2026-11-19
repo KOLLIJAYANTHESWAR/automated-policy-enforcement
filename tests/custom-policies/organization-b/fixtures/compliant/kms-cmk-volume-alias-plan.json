@@ -1,0 +1,27 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.16.3",
+  "resource_changes": [
+    {
+      "address": "aws_ebs_volume.org_b_volume",
+      "mode": "managed",
+      "type": "aws_ebs_volume",
+      "name": "org_b_volume",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "availability_zone": "ap-south-1a",
+          "size": 50,
+          "encrypted": true,
+          "kms_key_id": "alias/my-company-ebs-cmk",
+          "tags": {
+            "Environment": "production",
+            "Owner": "platform-team",
+            "Project": "secure-iac"
+          }
+        }
+      }
+    }
+  ]
+}

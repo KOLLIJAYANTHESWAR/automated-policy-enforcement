@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "1.0",
+  "organizations": {
+    "organization-a": {
+      "organization_id": "organization-a",
+      "organization_name": "Organization A - Financial Services",
+      "enabled": true,
+      "policy_directory": "custom-policies/organizations/organization-a/policies",
+      "policy_description": "Enforces S3 bucket versioning for data retention and audit compliance."
+    },
+    "organization-b": {
+      "organization_id": "organization-b",
+      "organization_name": "Organization B - Healthcare Systems",
+      "enabled": true,
+      "policy_directory": "custom-policies/organizations/organization-b/policies",
+      "policy_description": "Enforces customer-managed KMS encryption for storage volumes."
+    },
+    "organization-c": {
+      "organization_id": "organization-c",
+      "organization_name": "Organization C - Enterprise Cloud",
+      "enabled": true,
+      "policy_directory": "custom-policies/organizations/organization-c/policies",
+      "policy_description": "Restricts EC2 instances to approved modern instance families.",
+      "approved_instance_families": [
+        "t3",
+        "m5",
+        "c5"
+      ]
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.16.3",
+  "resource_changes": [
+    {
+      "address": "aws_instance.org_c_instance",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "org_c_instance",
+      "change": {
+        "actions": ["no-op"],
+        "before": {
+          "ami": "ami-0c55b159cbfafe1f0",
+          "instance_type": "m4.large"
+        },
+        "after": {
+          "ami": "ami-0c55b159cbfafe1f0",
+          "instance_type": "m4.large"
+        }
+      }
+    }
+  ]
+}

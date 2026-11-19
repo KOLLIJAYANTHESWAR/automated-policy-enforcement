@@ -78,6 +78,48 @@ jobs:
             openpolicyagent/opa:1.20.2 \
             test /workspace/policies /workspace/tests/unit -v
 
+      - name: Validate organization-specific Rego policies
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 check \
+            /workspace/custom-policies/organizations/organization-a/policies/s3-versioning.rego \
+            /workspace/custom-policies/organizations/organization-b/policies/kms-storage-encryption.rego \
+            /workspace/custom-policies/organizations/organization-c/policies/instance-family.rego
+
+      - name: Run Organization A OPA unit tests
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 \
+            test \
+            /workspace/custom-policies/organizations/organization-a/policies \
+            /workspace/tests/custom-policies/organization-a/unit \
+            -v
+
+      - name: Run Organization B OPA unit tests
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 \
+            test \
+            /workspace/custom-policies/organizations/organization-b/policies \
+            /workspace/tests/custom-policies/organization-b/unit \
+            -v
+
+      - name: Run Organization C OPA unit tests
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 \
+            test \
+            /workspace/custom-policies/organizations/organization-c/policies \
+            /workspace/tests/custom-policies/organization-c/unit \
+            -v
+
+      - name: Run custom organization selection tests
+        shell: pwsh
+        run: ./tests/custom-policies/test-org-selection.ps1
+
+      - name: Run custom policy integration tests
+        shell: pwsh
+        run: ./tests/custom-policies/test-policy-integration.ps1
+
+      - name: Run custom policy reporting tests
+        shell: pwsh
+        run: ./tests/custom-policies/test-policy-reporting.ps1
       - name: Run policy regression tests
         shell: pwsh
         run: |

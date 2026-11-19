@@ -8,6 +8,9 @@ param(
     [string]$PolicyDirectory = "",
     [string]$ProviderPluginDir = "",
     [string]$ReportPath = "",
+    [Alias("Organization")]
+    [string]$OrganizationId = "",
+    [string]$RegistryPath = "",
     [switch]$KeepArtifacts
 )
 
@@ -19,6 +22,7 @@ $ScriptDirectory = if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
     Split-Path -Parent $MyInvocation.MyCommand.Definition
 }
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDirectory "..")).Path
+. (Join-Path $ScriptDirectory "common-reporting.ps1")
 
 if ([string]::IsNullOrWhiteSpace($ScenariosRoot)) {
     $ScenariosRoot = Join-Path $RepoRoot "terraform\scenarios"
@@ -51,6 +55,106 @@ if (-not (Test-Path -LiteralPath $ReportDirectory -PathType Container)) {
 
 $ReportPath = [System.IO.Path]::GetFullPath($ReportPath)
 
+function Resolve-OrganizationSelection {
+    param(
+        [string]$OrganizationId,
+        [string]$RegistryPath,
+        [string]$RepoRoot
+    )
+
+    if ([string]::IsNullOrWhiteSpace($OrganizationId)) {
+        return $null
+    }
+
+    # Strict identifier validation (prevent command injection / path traversal)
+    if ($OrganizationId -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$') {
+        throw "Invalid organization ID format: '$OrganizationId'. IDs must start with alphanumeric characters and contain only letters, numbers, hyphens, and underscores."
+    }
+
+    if ([string]::IsNullOrWhiteSpace($RegistryPath)) {
+        $RegistryPath = Join-Path $RepoRoot "custom-policies\organizations.json"
+    } elseif (-not [System.IO.Path]::IsPathRooted($RegistryPath)) {
+        $RegistryPath = Join-Path $RepoRoot $RegistryPath
+    }
+
+    if (-not (Test-Path -LiteralPath $RegistryPath -PathType Leaf)) {
+        throw "Organization registry file not found: '$RegistryPath'"
+    }
+
+    $RegistryRaw = Get-Content -LiteralPath $RegistryPath -Raw -ErrorAction Stop
+    $Registry = $null
+    try {
+        $Registry = $RegistryRaw | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw "Organization registry contains invalid JSON at '$RegistryPath': $($_.Exception.Message)"
+    }
+
+    if (-not $Registry.organizations) {
+        throw "Organization registry is missing the required 'organizations' property at '$RegistryPath'."
+    }
+
+    $OrgProperty = $Registry.organizations.PSObject.Properties[$OrganizationId]
+    if (-not $OrgProperty -or -not $OrgProperty.Value) {
+        $Available = ($Registry.organizations.PSObject.Properties.Name | Sort-Object) -join ', '
+        throw "Unknown organization ID: '$OrganizationId'. Available organizations: $Available"
+    }
+
+    $OrgConfig = $OrgProperty.Value
+    if ($OrgConfig.enabled -ne $true) {
+        throw "Organization '$OrganizationId' is disabled and cannot be evaluated."
+    }
+
+    if ([string]::IsNullOrWhiteSpace($OrgConfig.policy_directory)) {
+        throw "Organization '$OrganizationId' is missing required property 'policy_directory'."
+    }
+
+    $OrgPolicyDir = if ([System.IO.Path]::IsPathRooted($OrgConfig.policy_directory)) {
+        $OrgConfig.policy_directory
+    } else {
+        Join-Path $RepoRoot $OrgConfig.policy_directory
+    }
+
+    if (-not (Test-Path -LiteralPath $OrgPolicyDir -PathType Container)) {
+        throw "Policy directory for organization '$OrganizationId' not found: '$OrgPolicyDir'"
+    }
+
+    $ResolvedPolicyPath = (Resolve-Path -LiteralPath $OrgPolicyDir).Path
+    $CustomPoliciesBase = (Resolve-Path -LiteralPath (Join-Path $RepoRoot "custom-policies\organizations")).Path
+
+    # Canonicalize paths and enforce strict directory boundary containment
+    $DirSeparator = [System.IO.Path]::DirectorySeparatorChar.ToString()
+    $CanonicalBase = [System.IO.Path]::GetFullPath($CustomPoliciesBase)
+    if (-not $CanonicalBase.EndsWith($DirSeparator)) {
+        $CanonicalBase += $DirSeparator
+    }
+
+    $CanonicalCandidate = [System.IO.Path]::GetFullPath($ResolvedPolicyPath)
+    $CanonicalCandidateWithSep = if ($CanonicalCandidate.EndsWith($DirSeparator)) {
+        $CanonicalCandidate
+    } else {
+        $CanonicalCandidate + $DirSeparator
+    }
+
+    $PathComparison = if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        [System.StringComparison]::OrdinalIgnoreCase
+    } else {
+        [System.StringComparison]::Ordinal
+    }
+
+    if (-not $CanonicalCandidateWithSep.StartsWith($CanonicalBase, $PathComparison)) {
+        throw "Security violation: Policy directory '$ResolvedPolicyPath' is outside the authorized custom-policies path '$CanonicalBase'."
+    }
+
+    return [PSCustomObject]@{
+        OrganizationId   = if ($OrgConfig.organization_id) { [string]$OrgConfig.organization_id } else { $OrganizationId }
+        OrganizationName = if ($OrgConfig.organization_name) { [string]$OrgConfig.organization_name } else { $OrganizationId }
+        PolicyDirectory  = $ResolvedPolicyPath
+        RegistryPath     = (Resolve-Path -LiteralPath $RegistryPath).Path
+    }
+}
+
+$OrgInfo = Resolve-OrganizationSelection -OrganizationId $OrganizationId -RegistryPath $RegistryPath -RepoRoot $RepoRoot
+
 if (-not (Get-Command terraform -ErrorAction SilentlyContinue)) {
     throw "'terraform' executable was not found in PATH."
 }
@@ -64,6 +168,11 @@ if (-not [string]::IsNullOrWhiteSpace($ProviderPluginDir)) {
         throw "ProviderPluginDir does not exist or is not a directory: $ProviderPluginDir"
     }
     $ResolvedProviderPluginDir = (Resolve-Path $ProviderPluginDir).Path
+} else {
+    $DefaultPluginDir = Join-Path $RepoRoot "terraform\scenarios\non-compliant\open-ssh\.terraform\providers"
+    if (Test-Path -LiteralPath $DefaultPluginDir -PathType Container) {
+        $ResolvedProviderPluginDir = (Resolve-Path -LiteralPath $DefaultPluginDir).Path
+    }
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
@@ -72,6 +181,13 @@ Write-Host "============================================================" -Foreg
 Write-Host "Repository : $RepoRoot"
 Write-Host "Scenarios  : $ScenariosRoot"
 Write-Host "Policies   : $PolicyDirectory"
+if ($OrgInfo) {
+    Write-Host "Organization: $($OrgInfo.OrganizationId) ($($OrgInfo.OrganizationName))"
+    Write-Host "Org Policy : $($OrgInfo.PolicyDirectory)"
+    Write-Host "Registry   : $($OrgInfo.RegistryPath)"
+} else {
+    Write-Host "Organization: (Core policies only)"
+}
 if ($ResolvedProviderPluginDir) {
     Write-Host "Plugin Dir : $ResolvedProviderPluginDir"
 }
@@ -216,7 +332,13 @@ try {
             }
             [System.IO.File]::WriteAllText($JsonPlanFile, $ShowOutputText, $Utf8NoBom)
 
-            $ConftestOutput = & conftest test $JsonPlanFile --policy $PolicyDirectory --output json 2>&1
+            $ConftestArgs = @("test", $JsonPlanFile, "--policy", $PolicyDirectory)
+            if ($OrgInfo) {
+                $ConftestArgs += @("--policy", $OrgInfo.PolicyDirectory, "--data", $OrgInfo.RegistryPath)
+            }
+            $ConftestArgs += @("--output", "json")
+
+            $ConftestOutput = & conftest @ConftestArgs 2>&1
             $ConftestExitCode = $LASTEXITCODE
             $ConftestText = ($ConftestOutput | Out-String).Trim()
 
@@ -256,19 +378,8 @@ try {
             )
 
             # Convert Conftest failures into structured resource-level violations.
-            $ScenarioViolations = @(
-                foreach ($Failure in $Failures) {
-                    $Metadata = $Failure.metadata
-                    [PSCustomObject]@{
-                        PolicyId = if ($Metadata.policy_id) { [string]$Metadata.policy_id } else { "UNKNOWN" }
-                        Policy = if ($Metadata.policy) { [string]$Metadata.policy } else { "Unknown Policy" }
-                        Severity = if ($Metadata.severity) { [string]$Metadata.severity } else { "UNSPECIFIED" }
-                        Resource = if ($Metadata.resource) { [string]$Metadata.resource } else { "UNKNOWN" }
-                        Message = [string]$Failure.msg
-                        Remediation = if ($Metadata.remediation) { [string]$Metadata.remediation } else { "No remediation guidance provided." }
-                    }
-                }
-            )
+            $SelectedOrgId = if ($OrgInfo) { [string]$OrgInfo.OrganizationId } else { "" }
+            $ScenarioViolations = @(ConvertTo-StructuredViolation -Failures $Failures -SelectedOrganizationId $SelectedOrgId)
 
             $PolicyEvaluationResult = if ($ConftestExitCode -eq 0 -and $Failures.Count -eq 0) {
                 "ALLOWED"
@@ -357,34 +468,32 @@ try {
     }
 
     # Build and save the consolidated structured policy evaluation report.
-    $AllViolations = @(
-        foreach ($Result in $Results) { @($Result.Violations) }
-    )
-
-    $Report = [ordered]@{
-        schemaVersion = "1.0"
-        generatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
-        project = "Automated Policy Enforcement Framework"
-        overallStatus = if ($ScriptExitCode -eq 0) { "PASS" } else { "FAIL" }
-        summary = [ordered]@{
-            totalScenarios = $Scenarios.Count
-            passedScenarios = $PassedCount
-            failedScenarios = $FailedCount
-            compliantScenarios = $CompliantCount
-            nonCompliantScenarios = $NonCompliantCount
-            totalViolations = $AllViolations.Count
-            severityCounts = [ordered]@{
-                high = @($AllViolations | Where-Object { $_.Severity -eq "HIGH" }).Count
-                medium = @($AllViolations | Where-Object { $_.Severity -eq "MEDIUM" }).Count
-                low = @($AllViolations | Where-Object { $_.Severity -eq "LOW" }).Count
-                unspecified = @($AllViolations | Where-Object { $_.Severity -eq "UNSPECIFIED" }).Count
-            }
-        }
-        scenarios = @($Results)
+    $SelectedOrgId = if ($OrgInfo) { [string]$OrgInfo.OrganizationId } else { "" }
+    $OverallStatus = if ($ScriptExitCode -eq 0) {
+        "PASS"
     }
+    elseif (@($Results | Where-Object { $_.Status -eq "ERROR" }).Count -gt 0) {
+        "ERROR"
+    }
+    else {
+        "FAIL"
+    }
+    $Report = New-PolicyEvaluationReport `
+        -ScenarioResults $Results `
+        -SelectedOrganizationId $SelectedOrgId `
+        -OverallStatus $OverallStatus `
+        -PassedCount $PassedCount `
+        -FailedCount $FailedCount `
+        -CompliantCount $CompliantCount `
+        -NonCompliantCount $NonCompliantCount
 
-    $ReportJson = $Report | ConvertTo-Json -Depth 20
-    [System.IO.File]::WriteAllText($ReportPath, $ReportJson, $Utf8NoBom)
+    Export-PolicyEvaluationReport -Report $Report -ReportPath $ReportPath
+
+    $AllViolations = @(
+        foreach ($Result in $Results) {
+            if ($Result.Violations) { @($Result.Violations) }
+        }
+    )
 
     Write-Host ""
     Write-Host "Structured policy report generated:" -ForegroundColor Green
