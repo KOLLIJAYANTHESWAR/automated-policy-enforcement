@@ -373,7 +373,10 @@ try {
             throw "TEST ASSERTION FAILED: Organization A was not resolved. Child output: $childText"
         }
 
-        if ($childText -notmatch [regex]::Escape("custom-policies\organizations\organization-a\policies")) {
+        # Normalize path separators so the assertion works on Windows and Linux.
+        $normalizedChildText = $childText -replace '\\', '/'
+
+        if ($normalizedChildText -notmatch [regex]::Escape("custom-policies/organizations/organization-a/policies")) {
             throw "TEST ASSERTION FAILED: Organization A policy directory was not selected. Child output: $childText"
         }
 
