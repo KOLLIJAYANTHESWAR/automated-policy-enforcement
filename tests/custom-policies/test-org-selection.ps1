@@ -54,6 +54,33 @@ function Assert-Test {
     }
 }
 
+function Assert-UnauthorizedPolicyDirectoryRejected {
+    param(
+        [string]$OrganizationId,
+        [string]$RegistryPath
+    )
+
+    $rawOutput = & $PowerShellExecutable -NoProfile `
+        @PowerShellExecutionPolicyArguments `
+        -File $PolicyCheckScript `
+        -PlanFile $CompliantPlan `
+        -OrganizationId $OrganizationId `
+        -RegistryPath $RegistryPath 2>&1
+
+    $scriptExitCode = $LASTEXITCODE
+    $outputText = ($rawOutput | Out-String)
+
+    if ($scriptExitCode -eq 0) {
+        throw "Expected unauthorized policy directory to be rejected, but the command succeeded."
+    }
+
+    if ($outputText -notmatch "Security violation: Policy directory") {
+        throw "Expected security violation was not found. Exit code: $scriptExitCode. Output: $outputText"
+    }
+
+    throw "Security violation: Policy directory rejection confirmed."
+}
+
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host " Phase 3.5: Organization Selection Verification Suite" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
@@ -261,9 +288,7 @@ try {
     } | ConvertTo-Json -Depth 5 | Set-Content $OutsideDirRegistry
 
     Assert-Test -TestName "15. Path outside authorized custom-policies directory rejection" -Action {
-        & $PowerShellExecutable -NoProfile @PowerShellExecutionPolicyArguments -File $PolicyCheckScript -PlanFile $CompliantPlan -OrganizationId "outside-org" -RegistryPath $OutsideDirRegistry 2>&1 | Out-String | ForEach-Object {
-            if ($_ -match "Security violation: Policy directory .* is outside the authorized custom-policies path") { throw $_ }
-        }
+        Assert-UnauthorizedPolicyDirectoryRejected -OrganizationId "outside-org" -RegistryPath $OutsideDirRegistry
     } -ExpectedErrorPattern "Security violation: Policy directory"
 
     # Path traversal attempt via ../ in policy_directory
@@ -281,9 +306,7 @@ try {
     } | ConvertTo-Json -Depth 5 | Set-Content $TraversalDirRegistry
 
     Assert-Test -TestName "16. Path traversal attempt via relative ../ in policy_directory rejection" -Action {
-        & $PowerShellExecutable -NoProfile @PowerShellExecutionPolicyArguments -File $PolicyCheckScript -PlanFile $CompliantPlan -OrganizationId "traversal-org" -RegistryPath $TraversalDirRegistry 2>&1 | Out-String | ForEach-Object {
-            if ($_ -match "Security violation: Policy directory .* is outside the authorized custom-policies path") { throw $_ }
-        }
+        Assert-UnauthorizedPolicyDirectoryRejected -OrganizationId "traversal-org" -RegistryPath $TraversalDirRegistry
     } -ExpectedErrorPattern "Security violation: Policy directory"
 
     # Sibling directory whose name starts with authorized directory name (organizations-sibling-<guid>)
@@ -305,9 +328,7 @@ try {
     } | ConvertTo-Json -Depth 5 | Set-Content $SiblingDirRegistry
 
     Assert-Test -TestName "17. Sibling directory matching prefix (organizations-sibling-<guid>) rejection" -Action {
-        & $PowerShellExecutable -NoProfile @PowerShellExecutionPolicyArguments -File $PolicyCheckScript -PlanFile $CompliantPlan -OrganizationId "sibling-org" -RegistryPath $SiblingDirRegistry 2>&1 | Out-String | ForEach-Object {
-            if ($_ -match "Security violation: Policy directory .* is outside the authorized custom-policies path") { throw $_ }
-        }
+        Assert-UnauthorizedPolicyDirectoryRejected -OrganizationId "sibling-org" -RegistryPath $SiblingDirRegistry
     } -ExpectedErrorPattern "Security violation: Policy directory"
 
     # --- Section E: Organization C Custom Configuration Loading ---
