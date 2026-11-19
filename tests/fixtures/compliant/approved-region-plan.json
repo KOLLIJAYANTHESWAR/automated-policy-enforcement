@@ -1,0 +1,57 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.16.3",
+  "configuration": {
+    "provider_config": {
+      "aws": {
+        "name": "aws",
+        "full_name": "registry.terraform.io/hashicorp/aws",
+        "alias": null,
+        "expressions": {
+          "region": {
+            "constant_value": "ap-south-1"
+          }
+        }
+      }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.approved_region",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "approved_region",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-approved-region",
+          "tags": {
+            "Environment": "test",
+            "Owner": "platform-team",
+            "Project": "secure-iac"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_public_access_block.approved_region",
+      "mode": "managed",
+      "type": "aws_s3_bucket_public_access_block",
+      "name": "approved_region",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-approved-region",
+          "block_public_acls": true,
+          "block_public_policy": true,
+          "ignore_public_acls": true,
+          "restrict_public_buckets": true
+        }
+      }
+    }
+  ]
+}

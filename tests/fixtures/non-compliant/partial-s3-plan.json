@@ -1,0 +1,41 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.16.3",
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.partial_protection",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "partial_protection",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-partial-protection",
+          "tags": {
+            "Environment": "test",
+            "Owner": "platform-team",
+            "Project": "secure-iac"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_public_access_block.partial_protection",
+      "mode": "managed",
+      "type": "aws_s3_bucket_public_access_block",
+      "name": "partial_protection",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-partial-protection",
+          "block_public_acls": false,
+          "block_public_policy": true,
+          "ignore_public_acls": true,
+          "restrict_public_buckets": true
+        }
+      }
+    }
+  ]
+}

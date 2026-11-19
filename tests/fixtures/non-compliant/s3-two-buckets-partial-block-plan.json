@@ -1,0 +1,59 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.16.3",
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.bucket_protected",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "bucket_protected",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-bucket-protected",
+          "tags": {
+            "Environment": "test",
+            "Owner": "platform-team",
+            "Project": "secure-iac"
+          }
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_public_access_block.bucket_protected",
+      "mode": "managed",
+      "type": "aws_s3_bucket_public_access_block",
+      "name": "bucket_protected",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-bucket-protected",
+          "block_public_acls": true,
+          "block_public_policy": true,
+          "ignore_public_acls": true,
+          "restrict_public_buckets": true
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket.bucket_unprotected",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "bucket_unprotected",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "bucket": "secure-iac-bucket-unprotected",
+          "tags": {
+            "Environment": "test",
+            "Owner": "platform-team",
+            "Project": "secure-iac"
+          }
+        }
+      }
+    }
+  ]
+}

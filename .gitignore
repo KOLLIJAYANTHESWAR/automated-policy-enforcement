@@ -1,0 +1,26 @@
+# Terraform generated files
+**/.terraform/
+*.tfplan
+tfplan
+terraform/scenarios/**/plan.json
+terraform/scenarios/**/tfplan
+terraform/scenarios/**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+
+# Terraform variable files that may contain secrets
+*.tfvars
+*.tfvars.json
+
+# Local environment / secrets
+.env
+.env.*
+!.env.example
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

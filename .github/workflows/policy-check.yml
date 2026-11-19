@@ -1,0 +1,122 @@
+name: Secure IaC Policy Check
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  policy-check:
+    name: OPA / Conftest Policy Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Conftest
+        shell: bash
+        run: |
+          CONFTEST_VERSION="0.70.1"
+          DOWNLOAD_URL="https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+
+          for attempt in 1 2 3; do
+            echo "Downloading Conftest (attempt ${attempt}/3)..."
+
+            if curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 120 "$DOWNLOAD_URL" -o conftest.tar.gz; then
+              break
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "ERROR: Failed to download Conftest after 3 attempts."
+              exit 1
+            fi
+
+            sleep 10
+          done
+
+          tar -xzf conftest.tar.gz
+          sudo mv conftest /usr/local/bin/conftest
+          rm conftest.tar.gz
+
+      - name: Verify Conftest
+        run: conftest --version
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+
+      - name: Verify Terraform
+        run: terraform version
+
+      - name: Validate Rego policies
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
+            check \
+            /workspace/policies/security/unrestricted-ssh.rego \
+            /workspace/policies/security/public-s3.rego \
+            /workspace/policies/security/encryption.rego \
+            /workspace/policies/compliance/required-tags.rego \
+            /workspace/policies/compliance/approved-region.rego \
+            /workspace/policies/governance/resource-restrictions.rego
+
+      - name: Run OPA unit tests
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
+            test /workspace/policies /workspace/tests/unit -v
+
+      - name: Run policy regression tests
+        shell: pwsh
+        run: |
+          ./tests/integration/run-policy-regression.ps1
+
+      - name: Generate and check real Terraform plans
+        shell: pwsh
+        run: |
+          ./scripts/generate-and-check-plans.ps1
+
+      - name: Upload structured policy evaluation report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: policy-evaluation-report-${{ github.run_number }}
+          path: reports/policy-evaluation-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  deployment-gate:
+    name: Deployment Gate (Simulation)
+    runs-on: ubuntu-latest
+    needs: policy-check
+    if: ${{ github.event_name == 'push' && needs.policy-check.result == 'success' }}
+
+    steps:
+      - name: Simulate deployment
+        shell: bash
+        run: |
+          echo "=========================================="
+          echo " POLICY VALIDATION SUCCESSFUL"
+          echo "=========================================="
+          echo "All Terraform plans passed policy enforcement."
+          echo "Deployment gate: APPROVED"
+          echo "Starting simulated deployment..."
+
+      - name: Complete simulated deployment
+        shell: bash
+        run: |
+          echo "Simulated deployment completed successfully."
+          echo "No cloud resources were created or modified."
+          echo "No Terraform apply was executed."
