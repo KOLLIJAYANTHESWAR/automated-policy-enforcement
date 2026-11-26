@@ -7,9 +7,16 @@ $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $PolicyDirectory = Join-Path $RepoRoot "policies"
 $FixtureDirectory = Join-Path $RepoRoot "tests\fixtures"
 
-# 1. Verify Conftest executable exists in PATH
-if (-not (Get-Command conftest -ErrorAction SilentlyContinue)) {
-    Write-Host "FATAL: Conftest executable ('conftest') was not found in PATH." -ForegroundColor Red
+# Load shared reporting and Conftest execution helpers.
+. (Join-Path $RepoRoot.Path "scripts\common-reporting.ps1")
+
+# 1. Verify a usable Conftest runtime exists.
+try {
+    $ConftestRuntime = Get-ConftestRuntime
+    Write-Host "Conftest runtime: $ConftestRuntime" -ForegroundColor Cyan
+}
+catch {
+    Write-Host "FATAL: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
 
@@ -21,78 +28,78 @@ if (-not (Test-Path $PolicyDirectory)) {
 
 $NonCompliantTests = @(
     @{
-        Name = "SEC-001 Unrestricted SSH"
-        File = "non-compliant/plan.json"
+        Name     = "SEC-001 Unrestricted SSH"
+        File     = "non-compliant/plan.json"
         PolicyId = "SEC-001"
     },
     @{
-        Name = "SEC-001 Unrestricted SSH IPv6"
-        File = "non-compliant/open-ssh-ipv6-plan.json"
+        Name     = "SEC-001 Unrestricted SSH IPv6"
+        File     = "non-compliant/open-ssh-ipv6-plan.json"
         PolicyId = "SEC-001"
     },
     @{
-        Name = "SEC-002 Public S3"
-        File = "non-compliant/public-s3-plan.json"
+        Name     = "SEC-002 Public S3"
+        File     = "non-compliant/public-s3-plan.json"
         PolicyId = "SEC-002"
     },
     @{
-        Name = "SEC-002 Partial Public S3"
-        File = "non-compliant/partial-s3-plan.json"
+        Name     = "SEC-002 Partial Public S3"
+        File     = "non-compliant/partial-s3-plan.json"
         PolicyId = "SEC-002"
     },
     @{
-        Name = "SEC-002 Missing S3 Public Access Block"
-        File = "non-compliant/missing-s3-block-plan.json"
+        Name     = "SEC-002 Missing S3 Public Access Block"
+        File     = "non-compliant/missing-s3-block-plan.json"
         PolicyId = "SEC-002"
     },
     @{
-        Name = "SEC-002 S3 Mismatched Public Access Block"
-        File = "non-compliant/s3-mismatched-block-plan.json"
+        Name     = "SEC-002 S3 Mismatched Public Access Block"
+        File     = "non-compliant/s3-mismatched-block-plan.json"
         PolicyId = "SEC-002"
     },
     @{
-        Name = "SEC-002 Multiple S3 Buckets Partial Protection"
-        File = "non-compliant/s3-two-buckets-partial-block-plan.json"
+        Name     = "SEC-002 Multiple S3 Buckets Partial Protection"
+        File     = "non-compliant/s3-two-buckets-partial-block-plan.json"
         PolicyId = "SEC-002"
     },
     @{
-        Name = "SEC-003 Unencrypted Storage"
-        File = "non-compliant/unencrypted-storage-plan.json"
+        Name     = "SEC-003 Unencrypted Storage"
+        File     = "non-compliant/unencrypted-storage-plan.json"
         PolicyId = "SEC-003"
     },
     @{
-        Name = "SEC-003 Storage Encryption Key Missing"
-        File = "non-compliant/missing-encryption-plan.json"
+        Name     = "SEC-003 Storage Encryption Key Missing"
+        File     = "non-compliant/missing-encryption-plan.json"
         PolicyId = "SEC-003"
     },
     @{
-        Name = "COMP-001 Missing Mandatory Tags"
-        File = "non-compliant/missing-tags-plan.json"
+        Name     = "COMP-001 Missing Mandatory Tags"
+        File     = "non-compliant/missing-tags-plan.json"
         PolicyId = "COMP-001"
     },
     @{
-        Name = "COMP-001 Tags Null"
-        File = "non-compliant/tags-null-plan.json"
+        Name     = "COMP-001 Tags Null"
+        File     = "non-compliant/tags-null-plan.json"
         PolicyId = "COMP-001"
     },
     @{
-        Name = "COMP-001 Tags Empty Object"
-        File = "non-compliant/tags-empty-plan.json"
+        Name     = "COMP-001 Tags Empty Object"
+        File     = "non-compliant/tags-empty-plan.json"
         PolicyId = "COMP-001"
     },
     @{
-        Name = "COMP-002 Unauthorized Region"
-        File = "non-compliant/unauthorized-region-plan.json"
+        Name     = "COMP-002 Unauthorized Region"
+        File     = "non-compliant/unauthorized-region-plan.json"
         PolicyId = "COMP-002"
     },
     @{
-        Name = "COMP-002 Variable Region Reference"
-        File = "non-compliant/variable-region-plan.json"
+        Name     = "COMP-002 Variable Region Reference"
+        File     = "non-compliant/variable-region-plan.json"
         PolicyId = "COMP-002"
     },
     @{
-        Name = "GOV-001 Restricted Instance"
-        File = "non-compliant/restricted-instance-plan.json"
+        Name     = "GOV-001 Restricted Instance"
+        File     = "non-compliant/restricted-instance-plan.json"
         PolicyId = "GOV-001"
     }
 )
@@ -160,8 +167,19 @@ foreach ($Test in $NonCompliantTests) {
     }
 
     # Execute Conftest with JSON output
-    $Output = & conftest test $PlanFile --policy $PolicyDirectory --output json 2>&1
-    $ExitCode = $LASTEXITCODE
+    $ConftestInvocation = Invoke-ProjectConftest `
+        -RepoRoot $RepoRoot.Path `
+        -Arguments @(
+        "test",
+        $PlanFile,
+        "--policy",
+        $PolicyDirectory,
+        "--output",
+        "json"
+    )
+
+    $Output = @($ConftestInvocation.Output)
+    $ExitCode = $ConftestInvocation.ExitCode
     $OutputText = ($Output | Out-String).Trim()
 
     # Rule: Conftest must return non-zero exit code for violations
@@ -175,7 +193,8 @@ foreach ($Test in $NonCompliantTests) {
     $ParsedJson = $null
     try {
         $ParsedJson = $OutputText | ConvertFrom-Json -ErrorAction Stop
-    } catch {
+    }
+    catch {
         Write-Host "FAIL: Tool error or non-JSON output (Exit code: $ExitCode)." -ForegroundColor Red
         Write-Host "Diagnostic Output:" -ForegroundColor DarkGray
         Write-Host $OutputText
@@ -204,9 +223,9 @@ foreach ($Test in $NonCompliantTests) {
 
     # Verify that the expected policy ID was reported
     $MatchingViolations = @($Failures | Where-Object {
-        $_.metadata.policy_id -eq $Test.PolicyId -or
-        $_.msg -match "(^|[^a-zA-Z0-9-])$([regex]::Escape($Test.PolicyId))([^a-zA-Z0-9-]|$)"
-    })
+            $_.metadata.policy_id -eq $Test.PolicyId -or
+            $_.msg -match "(^|[^a-zA-Z0-9-])$([regex]::Escape($Test.PolicyId))([^a-zA-Z0-9-]|$)"
+        })
 
     if ($MatchingViolations.Count -eq 0) {
         Write-Host "FAIL: Expected policy ID $($Test.PolicyId) was not found among reported failures." -ForegroundColor Red
@@ -240,15 +259,27 @@ foreach ($Test in $CompliantTests) {
     }
 
     # Execute Conftest with JSON output
-    $Output = & conftest test $PlanFile --policy $PolicyDirectory --output json 2>&1
-    $ExitCode = $LASTEXITCODE
+    $ConftestInvocation = Invoke-ProjectConftest `
+        -RepoRoot $RepoRoot.Path `
+        -Arguments @(
+        "test",
+        $PlanFile,
+        "--policy",
+        $PolicyDirectory,
+        "--output",
+        "json"
+    )
+
+    $Output = @($ConftestInvocation.Output)
+    $ExitCode = $ConftestInvocation.ExitCode
     $OutputText = ($Output | Out-String).Trim()
 
     # Parse JSON safely
     $ParsedJson = $null
     try {
         $ParsedJson = $OutputText | ConvertFrom-Json -ErrorAction Stop
-    } catch {
+    }
+    catch {
         Write-Host "FAIL: Tool error or non-JSON output (Exit code: $ExitCode)." -ForegroundColor Red
         Write-Host "Diagnostic Output:" -ForegroundColor DarkGray
         Write-Host $OutputText
@@ -295,7 +326,8 @@ Write-Host ""
 if ($Failed -eq 0) {
     Write-Host "RESULT: ALL REGRESSION TESTS PASSED" -ForegroundColor Green
     exit 0
-} else {
+}
+else {
     Write-Host "RESULT: REGRESSION TESTS FAILED" -ForegroundColor Red
     exit 1
 }

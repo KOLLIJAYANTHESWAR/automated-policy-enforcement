@@ -18,7 +18,8 @@ $ErrorActionPreference = "Stop"
 
 $ScriptDirectory = if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
     $PSScriptRoot
-} else {
+}
+else {
     Split-Path -Parent $MyInvocation.MyCommand.Definition
 }
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDirectory "..")).Path
@@ -73,7 +74,8 @@ function Resolve-OrganizationSelection {
 
     if ([string]::IsNullOrWhiteSpace($RegistryPath)) {
         $RegistryPath = Join-Path $RepoRoot "custom-policies\organizations.json"
-    } elseif (-not [System.IO.Path]::IsPathRooted($RegistryPath)) {
+    }
+    elseif (-not [System.IO.Path]::IsPathRooted($RegistryPath)) {
         $RegistryPath = Join-Path $RepoRoot $RegistryPath
     }
 
@@ -85,7 +87,8 @@ function Resolve-OrganizationSelection {
     $Registry = $null
     try {
         $Registry = $RegistryRaw | ConvertFrom-Json -ErrorAction Stop
-    } catch {
+    }
+    catch {
         throw "Organization registry contains invalid JSON at '$RegistryPath': $($_.Exception.Message)"
     }
 
@@ -110,7 +113,8 @@ function Resolve-OrganizationSelection {
 
     $OrgPolicyDir = if ([System.IO.Path]::IsPathRooted($OrgConfig.policy_directory)) {
         $OrgConfig.policy_directory
-    } else {
+    }
+    else {
         Join-Path $RepoRoot $OrgConfig.policy_directory
     }
 
@@ -131,13 +135,15 @@ function Resolve-OrganizationSelection {
     $CanonicalCandidate = [System.IO.Path]::GetFullPath($ResolvedPolicyPath)
     $CanonicalCandidateWithSep = if ($CanonicalCandidate.EndsWith($DirSeparator)) {
         $CanonicalCandidate
-    } else {
+    }
+    else {
         $CanonicalCandidate + $DirSeparator
     }
 
     $PathComparison = if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
         [System.StringComparison]::OrdinalIgnoreCase
-    } else {
+    }
+    else {
         [System.StringComparison]::Ordinal
     }
 
@@ -158,9 +164,9 @@ $OrgInfo = Resolve-OrganizationSelection -OrganizationId $OrganizationId -Regist
 if (-not (Get-Command terraform -ErrorAction SilentlyContinue)) {
     throw "'terraform' executable was not found in PATH."
 }
-if (-not (Get-Command conftest -ErrorAction SilentlyContinue)) {
-    throw "'conftest' executable was not found in PATH."
-}
+# Verify that either Docker or native Conftest is available.
+$ConftestRuntime = Get-ConftestRuntime
+Write-Host "Conftest runtime: $ConftestRuntime"
 
 $ResolvedProviderPluginDir = $null
 if (-not [string]::IsNullOrWhiteSpace($ProviderPluginDir)) {
@@ -168,7 +174,8 @@ if (-not [string]::IsNullOrWhiteSpace($ProviderPluginDir)) {
         throw "ProviderPluginDir does not exist or is not a directory: $ProviderPluginDir"
     }
     $ResolvedProviderPluginDir = (Resolve-Path $ProviderPluginDir).Path
-} else {
+}
+else {
     $DefaultPluginDir = Join-Path $RepoRoot "terraform\scenarios\non-compliant\open-ssh\.terraform\providers"
     if (Test-Path -LiteralPath $DefaultPluginDir -PathType Container) {
         $ResolvedProviderPluginDir = (Resolve-Path -LiteralPath $DefaultPluginDir).Path
@@ -185,7 +192,8 @@ if ($OrgInfo) {
     Write-Host "Organization: $($OrgInfo.OrganizationId) ($($OrgInfo.OrganizationName))"
     Write-Host "Org Policy : $($OrgInfo.PolicyDirectory)"
     Write-Host "Registry   : $($OrgInfo.RegistryPath)"
-} else {
+}
+else {
     Write-Host "Organization: (Core policies only)"
 }
 if ($ResolvedProviderPluginDir) {
@@ -196,16 +204,16 @@ Write-Host ""
 # Discover scenario folders.
 $Scenarios = @()
 foreach ($Category in @(
-    @{ Name = "compliant"; Path = (Join-Path $ScenariosRoot "compliant"); IsCompliant = $true },
-    @{ Name = "non-compliant"; Path = (Join-Path $ScenariosRoot "non-compliant"); IsCompliant = $false }
-)) {
+        @{ Name = "compliant"; Path = (Join-Path $ScenariosRoot "compliant"); IsCompliant = $true },
+        @{ Name = "non-compliant"; Path = (Join-Path $ScenariosRoot "non-compliant"); IsCompliant = $false }
+    )) {
     if (Test-Path -LiteralPath $Category.Path -PathType Container) {
         foreach ($Directory in (Get-ChildItem -LiteralPath $Category.Path -Directory)) {
             if (Test-Path -LiteralPath (Join-Path $Directory.FullName "main.tf") -PathType Leaf) {
                 $Scenarios += [PSCustomObject]@{
-                    Name = $Directory.Name
-                    Category = $Category.Name
-                    Path = $Directory.FullName
+                    Name        = $Directory.Name
+                    Category    = $Category.Name
+                    Path        = $Directory.FullName
                     IsCompliant = $Category.IsCompliant
                 }
             }
@@ -256,10 +264,10 @@ try {
         Write-Host "Processing: $ScenarioName" -ForegroundColor White
 
         $ScenarioStatus = "PASS"
-	$FailureReason = ""
-	$PolicyEvaluationResult = "NOT_RUN"
-	$ScenarioViolations = @()
-	$TempDir = $null
+        $FailureReason = ""
+        $PolicyEvaluationResult = "NOT_RUN"
+        $ScenarioViolations = @()
+        $TempDir = $null
         $OriginalLocation = Get-Location
         $PreviousTfDataDir = [System.Environment]::GetEnvironmentVariable("TF_DATA_DIR", "Process")
 
@@ -274,14 +282,14 @@ try {
             $null = New-Item -ItemType Directory -Path $TerraformDataDir -Force
 
             Get-ChildItem -LiteralPath $Scenario.Path -Force |
-                Where-Object {
-                    $_.Name -ne ".terraform" -and
-                    $_.Name -ne "tfplan" -and
-                    $_.Name -ne "plan.json"
-                } |
-                ForEach-Object {
-                    Copy-Item -LiteralPath $_.FullName -Destination $WorkspaceDir -Recurse -Force
-                }
+            Where-Object {
+                $_.Name -ne ".terraform" -and
+                $_.Name -ne "tfplan" -and
+                $_.Name -ne "plan.json"
+            } |
+            ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination $WorkspaceDir -Recurse -Force
+            }
 
             if (-not (Test-Path -LiteralPath (Join-Path $WorkspaceDir "main.tf") -PathType Leaf)) {
                 throw "Temporary scenario copy does not contain main.tf."
@@ -327,7 +335,8 @@ try {
             }
             try {
                 $null = $ShowOutputText | ConvertFrom-Json -ErrorAction Stop
-            } catch {
+            }
+            catch {
                 throw "Exported Terraform plan is not valid JSON: $_"
             }
             [System.IO.File]::WriteAllText($JsonPlanFile, $ShowOutputText, $Utf8NoBom)
@@ -338,8 +347,12 @@ try {
             }
             $ConftestArgs += @("--output", "json")
 
-            $ConftestOutput = & conftest @ConftestArgs 2>&1
-            $ConftestExitCode = $LASTEXITCODE
+            $ConftestInvocation = Invoke-ProjectConftest `
+                -RepoRoot $RepoRoot `
+                -Arguments $ConftestArgs
+
+            $ConftestOutput = @($ConftestInvocation.Output)
+            $ConftestExitCode = $ConftestInvocation.ExitCode
             $ConftestText = ($ConftestOutput | Out-String).Trim()
 
             # Conftest 0 = no failures; 1 = policy failures. Other codes are tool errors.
@@ -351,7 +364,8 @@ try {
             }
             try {
                 $ParsedConftest = $ConftestText | ConvertFrom-Json -ErrorAction Stop
-            } catch {
+            }
+            catch {
                 throw "Conftest returned invalid JSON (exit code $ConftestExitCode):`n$ConftestText"
             }
 
@@ -360,8 +374,8 @@ try {
                 foreach ($Result in $ConftestResults) {
                     if ($null -ne $Result.exceptions) {
                         @($Result.exceptions | Where-Object {
-                            $null -ne $_ -and -not [string]::IsNullOrWhiteSpace([string]$_)
-                        })
+                                $null -ne $_ -and -not [string]::IsNullOrWhiteSpace([string]$_)
+                            })
                     }
                 }
             )
@@ -383,9 +397,11 @@ try {
 
             $PolicyEvaluationResult = if ($ConftestExitCode -eq 0 -and $Failures.Count -eq 0) {
                 "ALLOWED"
-            } elseif ($ConftestExitCode -eq 1 -and $Failures.Count -gt 0) {
+            }
+            elseif ($ConftestExitCode -eq 1 -and $Failures.Count -gt 0) {
                 "BLOCKED"
-            } else {
+            }
+            else {
                 "ERROR"
             }
 
@@ -393,7 +409,8 @@ try {
                 if ($ConftestExitCode -eq 0 -and $Failures.Count -eq 0) {
                     Write-Host "  -> Result: PASS (Compliant configuration accepted, 0 violations)." -ForegroundColor Green
                     $PassedCount++
-                } else {
+                }
+                else {
                     $ScenarioStatus = "FAIL"
                     $FailureReason = "Compliant scenario not cleanly accepted (exit code $ConftestExitCode, $($Failures.Count) violation(s))."
                     Write-Host "  -> Result: FAIL ($FailureReason)" -ForegroundColor Red
@@ -403,7 +420,8 @@ try {
                     }
                     $FailedCount++
                 }
-            } else {
+            }
+            else {
                 # A policy block is expected only with exit code 1 and real failures.
                 if ($ConftestExitCode -eq 1 -and $Failures.Count -gt 0) {
                     Write-Host "  -> Result: PASS (Non-compliant configuration correctly blocked: $($Failures.Count) violation(s))." -ForegroundColor Green
@@ -412,20 +430,23 @@ try {
                         Write-Host "     - [$PolicyId] $($Failure.msg)" -ForegroundColor DarkGray
                     }
                     $PassedCount++
-                } else {
+                }
+                else {
                     $ScenarioStatus = "FAIL"
                     $FailureReason = "Non-compliant scenario not blocked as expected (exit code $ConftestExitCode, $($Failures.Count) violation(s))."
                     Write-Host "  -> Result: FAIL ($FailureReason)" -ForegroundColor Red
                     $FailedCount++
                 }
             }
-        } catch {
+        }
+        catch {
             $ScenarioStatus = "ERROR"
             $PolicyEvaluationResult = "ERROR"
             $FailureReason = $_.ToString()
             Write-Host "  -> Tool Execution Error: $FailureReason" -ForegroundColor Red
             $FailedCount++
-        } finally {
+        }
+        finally {
             # Restore per-scenario TF_DATA_DIR and current directory on every path.
             [System.Environment]::SetEnvironmentVariable("TF_DATA_DIR", $PreviousTfDataDir, "Process")
             Set-Location -LiteralPath $OriginalLocation
@@ -433,20 +454,21 @@ try {
             if ($TempDir -and (Test-Path -LiteralPath $TempDir)) {
                 if ($KeepArtifacts) {
                     Write-Host "  Artifacts retained at: $TempDir" -ForegroundColor Yellow
-                } else {
+                }
+                else {
                     Remove-Item -LiteralPath $TempDir -Recurse -Force -ErrorAction SilentlyContinue
                 }
             }
         }
 
         $Results += [PSCustomObject]@{
-            Scenario = $ScenarioName
-            Category = $Scenario.Category
-            Status = $ScenarioStatus
+            Scenario         = $ScenarioName
+            Category         = $Scenario.Category
+            Status           = $ScenarioStatus
             PolicyEvaluation = $PolicyEvaluationResult
-            ViolationCount = @($ScenarioViolations).Count
-            Violations = @($ScenarioViolations)
-            Detail = $FailureReason
+            ViolationCount   = @($ScenarioViolations).Count
+            Violations       = @($ScenarioViolations)
+            Detail           = $FailureReason
         }
     }
 
@@ -462,7 +484,8 @@ try {
     if ($FailedCount -eq 0 -and $PassedCount -eq $Scenarios.Count) {
         Write-Host "OVERALL RESULT: ALL SCENARIOS PASSED" -ForegroundColor Green
         $ScriptExitCode = 0
-    } else {
+    }
+    else {
         Write-Host "OVERALL RESULT: SCENARIO VERIFICATION FAILED" -ForegroundColor Red
         $ScriptExitCode = 1
     }
@@ -502,9 +525,10 @@ try {
     Write-Host ""
 
     $Results |
-        Select-Object Scenario, Category, Status, PolicyEvaluation, ViolationCount |
-        Format-Table -AutoSize
-} finally {
+    Select-Object Scenario, Category, Status, PolicyEvaluation, ViolationCount |
+    Format-Table -AutoSize
+}
+finally {
     # Restore all original process environment values, including unset values.
     foreach ($Name in $EnvironmentNames) {
         [System.Environment]::SetEnvironmentVariable(

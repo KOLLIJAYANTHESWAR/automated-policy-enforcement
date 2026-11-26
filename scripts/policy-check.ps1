@@ -399,8 +399,15 @@ if ([string]::IsNullOrWhiteSpace($ReportPath)) {
     try {
         $ErrorActionPreference = $OriginalErrorActionPreference
 
-        & conftest @ConftestArgs
-        $ExitCode = $LASTEXITCODE
+        $Invocation = Invoke-ProjectConftest `
+            -RepoRoot $RepoRoot `
+            -Arguments $ConftestArgs
+
+        $Invocation.Output | ForEach-Object {
+            Write-Output $_
+        }
+
+        $ExitCode = $Invocation.ExitCode
     }
     catch {
         Write-Error "Conftest invocation failed: $_"
@@ -436,8 +443,12 @@ $PreviousErrorActionPreference = $ErrorActionPreference
 try {
     $ErrorActionPreference = "Continue"
 
-    $Output = @(& conftest @ConftestArgs 2>&1)
-    $ExitCode = $LASTEXITCODE
+    $Invocation = Invoke-ProjectConftest `
+        -RepoRoot $RepoRoot `
+        -Arguments $ConftestArgs
+
+    $Output = @($Invocation.Output)
+    $ExitCode = $Invocation.ExitCode
 }
 catch {
     $InvocationError = $_.ToString()

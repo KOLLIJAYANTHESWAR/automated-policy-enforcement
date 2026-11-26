@@ -80,14 +80,19 @@ jobs:
 
       - name: Validate organization-specific Rego policies
         run: |
-          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 check \
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
+            check \
             /workspace/custom-policies/organizations/organization-a/policies/s3-versioning.rego \
             /workspace/custom-policies/organizations/organization-b/policies/kms-storage-encryption.rego \
             /workspace/custom-policies/organizations/organization-c/policies/instance-family.rego
 
       - name: Run Organization A OPA unit tests
         run: |
-          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 \
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
             test \
             /workspace/custom-policies/organizations/organization-a/policies \
             /workspace/tests/custom-policies/organization-a/unit \
@@ -95,7 +100,9 @@ jobs:
 
       - name: Run Organization B OPA unit tests
         run: |
-          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 \
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
             test \
             /workspace/custom-policies/organizations/organization-b/policies \
             /workspace/tests/custom-policies/organization-b/unit \
@@ -103,7 +110,9 @@ jobs:
 
       - name: Run Organization C OPA unit tests
         run: |
-          docker run --rm -v "${{ github.workspace }}:/workspace" openpolicyagent/opa:1.20.2 \
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            openpolicyagent/opa:1.20.2 \
             test \
             /workspace/custom-policies/organizations/organization-c/policies \
             /workspace/tests/custom-policies/organization-c/unit \
@@ -120,15 +129,38 @@ jobs:
       - name: Run custom policy reporting tests
         shell: pwsh
         run: ./tests/custom-policies/test-policy-reporting.ps1
+
       - name: Run policy regression tests
         shell: pwsh
-        run: |
-          ./tests/integration/run-policy-regression.ps1
+        run: ./tests/integration/run-policy-regression.ps1
 
       - name: Generate and check real Terraform plans
         shell: pwsh
+        run: ./scripts/generate-and-check-plans.ps1
+
+      - name: Ensure policy report artifact exists
+        if: ${{ always() }}
+        shell: pwsh
         run: |
-          ./scripts/generate-and-check-plans.ps1
+          $ReportPath = "reports/policy-evaluation-report.json"
+
+          if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf)) {
+            New-Item -ItemType Directory -Path "reports" -Force | Out-Null
+
+            $FallbackReport = [ordered]@{
+              schemaVersion = "diagnostic"
+              status        = "UNAVAILABLE"
+              message       = "The policy evaluation report was not generated. Review earlier workflow steps for the failure."
+              workflowRun   = "${{ github.run_number }}"
+              generatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
+            }
+
+            $FallbackReport |
+              ConvertTo-Json -Depth 5 |
+              Set-Content -LiteralPath $ReportPath -Encoding UTF8
+
+            Write-Warning "Created a diagnostic fallback because the structured policy report was missing."
+          }
 
       - name: Upload structured policy evaluation report
         if: ${{ always() }}
@@ -136,7 +168,7 @@ jobs:
         with:
           name: policy-evaluation-report-${{ github.run_number }}
           path: reports/policy-evaluation-report.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
   deployment-gate:
