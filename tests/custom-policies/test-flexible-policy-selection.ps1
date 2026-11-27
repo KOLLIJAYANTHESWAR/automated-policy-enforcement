@@ -206,8 +206,15 @@ try {
                 throw "Expected invalid evaluation mode to be rejected, but the command succeeded."
             }
 
-            if ($output -notmatch "ParameterArgumentValidationError") {
-                throw "Expected ValidateSet rejection. Actual output: $output"
+            $hasParamError = ($output -match "Cannot validate argument on") -and
+                             ($output -match "EvaluationMode")
+
+            if (-not $hasParamError) {
+                throw "Expected EvaluationMode parameter validation error. Actual output: $output"
+            }
+
+            if ($output -notmatch "does not belong to the set") {
+                throw "Expected set membership rejection message. Actual output: $output"
             }
         }
         finally {

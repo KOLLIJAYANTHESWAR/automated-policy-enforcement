@@ -19,7 +19,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install Conftest
         shell: bash
@@ -50,7 +50,7 @@ jobs:
         run: conftest --version
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4.0.1
         with:
           terraform_version: 1.16.3
           terraform_wrapper: false
@@ -168,7 +168,7 @@ jobs:
 
       - name: Upload structured policy evaluation report
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: policy-evaluation-report-${{ github.run_number }}
           path: reports/policy-evaluation-report.json
