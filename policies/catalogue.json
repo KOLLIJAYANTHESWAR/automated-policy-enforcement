@@ -1,0 +1,60 @@
+{
+  "catalogueVersion": "1.0",
+  "description": "Predefined platform policy catalogue for the Automated Policy Enforcement Framework.",
+  "policies": {
+    "SEC-001": {
+      "policy_id": "SEC-001",
+      "policy_name": "Unrestricted SSH",
+      "category": "security",
+      "severity": "HIGH",
+      "file_path": "policies/security/unrestricted-ssh.rego",
+      "default_enabled": true,
+      "description": "Detects unrestricted SSH access via IPv4 (0.0.0.0/0) and IPv6 (::/0)."
+    },
+    "SEC-002": {
+      "policy_id": "SEC-002",
+      "policy_name": "Public S3 Access",
+      "category": "security",
+      "severity": "HIGH",
+      "file_path": "policies/security/public-s3.rego",
+      "default_enabled": true,
+      "description": "Enforces S3 public access block protections on all S3 buckets."
+    },
+    "SEC-003": {
+      "policy_id": "SEC-003",
+      "policy_name": "Encryption Required",
+      "category": "security",
+      "severity": "HIGH",
+      "file_path": "policies/security/encryption.rego",
+      "default_enabled": true,
+      "description": "Requires EBS volumes to have encryption enabled."
+    },
+    "COMP-001": {
+      "policy_id": "COMP-001",
+      "policy_name": "Mandatory Tags",
+      "category": "compliance",
+      "severity": "MEDIUM",
+      "file_path": "policies/compliance/required-tags.rego",
+      "default_enabled": true,
+      "description": "Enforces mandatory Environment, Owner, and Project tags on taggable resources."
+    },
+    "COMP-002": {
+      "policy_id": "COMP-002",
+      "policy_name": "Approved Region",
+      "category": "compliance",
+      "severity": "MEDIUM",
+      "file_path": "policies/compliance/approved-region.rego",
+      "default_enabled": true,
+      "description": "Restricts AWS provider configuration to the approved region ap-south-1."
+    },
+    "GOV-001": {
+      "policy_id": "GOV-001",
+      "policy_name": "Restricted Resource Configuration",
+      "category": "governance",
+      "severity": "MEDIUM",
+      "file_path": "policies/governance/resource-restrictions.rego",
+      "default_enabled": true,
+      "description": "Restricts unapproved instance types such as t2.micro."
+    }
+  }
+}

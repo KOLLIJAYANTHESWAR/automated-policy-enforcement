@@ -1,6 +1,7 @@
 
 # Secure IaC Single-Plan Policy Check Wrapper
-# Supports core-only evaluation or core + selected organization custom policies.
+# Supports CoreOnly, Combined, and CustomOnly evaluation modes.
+# Phase 1: Flexible Policy Selection.
 
 [CmdletBinding()]
 param(
@@ -12,7 +13,12 @@ param(
 
     [string]$RegistryPath = "",
 
-    [string]$ReportPath = ""
+    [string]$ReportPath = "",
+
+    [ValidateSet("CoreOnly", "Combined", "CustomOnly", "")]
+    [string]$EvaluationMode = "",
+
+    [string]$ConfigurationPath = ""
 )
 
 $OriginalErrorActionPreference = $ErrorActionPreference
@@ -29,6 +35,7 @@ $RepoRoot = (Resolve-Path (Join-Path $ScriptDirectory "..")).Path
 $PolicyDirectory = (Resolve-Path (Join-Path $RepoRoot "policies")).Path
 
 . (Join-Path $ScriptDirectory "common-reporting.ps1")
+. (Join-Path $ScriptDirectory "policy-selection.ps1")
 
 
 # ---------------------------------------------------------------------------
@@ -345,6 +352,21 @@ $OrgInfo = Resolve-OrganizationSelection `
 
 
 # ---------------------------------------------------------------------------
+# Resolve policy selection (Phase 1: Flexible Policy Selection)
+# ---------------------------------------------------------------------------
+
+$PolicySelection = Resolve-PolicySelection `
+    -EvaluationMode $EvaluationMode `
+    -OrganizationId $OrganizationId `
+    -RepoRoot $RepoRoot `
+    -RegistryPath $RegistryPath `
+    -ConfigurationPath $ConfigurationPath `
+    -OrgInfo $OrgInfo
+
+$ResolvedEvaluationMode = $PolicySelection.EvaluationMode
+
+
+# ---------------------------------------------------------------------------
 # Display evaluation details
 # ---------------------------------------------------------------------------
 
@@ -370,23 +392,11 @@ Write-Host ""
 # Construct Conftest arguments
 # ---------------------------------------------------------------------------
 
-$ConftestArgs = @(
-    "test",
-    $PlanFile,
-    "--policy",
-    $PolicyDirectory
-)
-
-if ($OrgInfo) {
-    $ConftestArgs += @(
-        "--policy",
-        $OrgInfo.PolicyDirectory,
-        "--data",
-        $OrgInfo.RegistryPath
-    )
-}
-
-$ConftestArgs += @("--output", "json")
+$ConftestArgs = Build-ConftestArguments `
+    -PlanFile $PlanFile `
+    -ActivePolicyPaths $PolicySelection.ActivePolicyPaths `
+    -OrgInfo $OrgInfo `
+    -EvaluationMode $ResolvedEvaluationMode
 
 
 # ---------------------------------------------------------------------------
@@ -636,7 +646,10 @@ $ScenarioResult = [PSCustomObject]@{
 $Report = New-PolicyEvaluationReport `
     -ScenarioResults @($ScenarioResult) `
     -SelectedOrganizationId $SelectedOrgId `
-    -OverallStatus $OverallStatus
+    -OverallStatus $OverallStatus `
+    -ResolvedEvaluationMode $ResolvedEvaluationMode `
+    -SelectedPredefinedIds $PolicySelection.SelectedPredefinedIds `
+    -CustomPoliciesEnabled $PolicySelection.CustomPoliciesEnabled
 
 Export-PolicyEvaluationReport -Report $Report -ReportPath $ReportPath
 

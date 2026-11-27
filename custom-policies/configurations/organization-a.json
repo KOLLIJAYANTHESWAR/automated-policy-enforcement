@@ -1,0 +1,9 @@
+{
+  "configVersion": "1.0",
+  "organization_id": "organization-a",
+  "evaluation_mode": "Combined",
+  "predefined_policies": {
+    "enabled": ["SEC-001", "SEC-002", "SEC-003", "COMP-001", "COMP-002", "GOV-001"]
+  },
+  "custom_policies_enabled": true
+}

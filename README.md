@@ -1150,6 +1150,65 @@ Implementation claims will be considered complete only after they are supported 
 
 ---
 
+# ⚙️ Flexible Policy Selection (Phase 1)
+
+The framework supports granular, organization-specific policy selection and three distinct evaluation modes.
+
+## Evaluation Modes
+
+| Mode | Parameter | Description |
+| :--- | :--- | :--- |
+| **CoreOnly** | `-EvaluationMode CoreOnly` | Evaluates predefined framework policies only (`policies/`). Organization-specific custom policies are excluded. |
+| **Combined** | `-EvaluationMode Combined` | Evaluates enabled predefined policies and selected organization custom policies together. Reports violations with clear scope segregation. |
+| **CustomOnly** | `-EvaluationMode CustomOnly` | Evaluates organization-specific custom policies without running predefined platform policies. Requires a valid `-OrganizationId`. |
+
+### CLI Usage Examples
+
+```powershell
+# 1. CoreOnly evaluation (predefined policies only)
+.\scripts\policy-check.ps1 -PlanFile tests\fixtures\compliant\plan.json -EvaluationMode CoreOnly
+
+# 2. Combined evaluation (predefined + Organization A custom policies)
+.\scripts\policy-check.ps1 -PlanFile tests\fixtures\compliant\plan.json -OrganizationId organization-a -EvaluationMode Combined
+
+# 3. CustomOnly evaluation (Organization A custom policies only, core disabled)
+.\scripts\policy-check.ps1 -PlanFile tests\fixtures\compliant\plan.json -OrganizationId organization-a -EvaluationMode CustomOnly
+
+# 4. Evaluation with persistent custom configuration
+.\scripts\policy-check.ps1 -PlanFile tests\fixtures\compliant\plan.json -OrganizationId organization-a -ConfigurationPath custom-policies\configurations\organization-a.json
+```
+
+## Policy Enable / Disable Configuration
+
+Individual predefined policies (`SEC-001`, `SEC-002`, `SEC-003`, `COMP-001`, `COMP-002`, `GOV-001`) can be enabled or disabled per organization.
+
+### Configuration Persistence
+
+Configurations are stored in `custom-policies/configurations/<organization-id>.json`.
+
+Example organization configuration (`custom-policies/configurations/organization-a.json`):
+
+```json
+{
+  "configVersion": "1.0",
+  "organization_id": "organization-a",
+  "evaluation_mode": "Combined",
+  "predefined_policies": {
+    "enabled": ["SEC-001", "SEC-002", "SEC-003", "COMP-001", "COMP-002", "GOV-001"]
+  },
+  "custom_policies_enabled": true
+}
+```
+
+## Validation & Security Behavior
+
+* **Strict Policy ID Validation:** Unknown policy IDs (not in `policies/catalogue.json`) or malformed formats are rejected.
+* **Empty Policy Selection Rejection:** Empty selections fail fast to avoid unverified deployments.
+* **Strict Tenant Isolation:** Organizations can only access custom policies in their own registered policy directory (`custom-policies/organizations/<org-id>/policies`). Path traversal and cross-organization policy access attempts are blocked.
+* **Backward Compatibility:** CLI calls omitting `-EvaluationMode` default to legacy behavior (CoreOnly when no org is passed; Combined when an organization is passed).
+
+---
+
 # 🔮 Future Extensions
 
 The following areas may be explored after the core framework is stable:

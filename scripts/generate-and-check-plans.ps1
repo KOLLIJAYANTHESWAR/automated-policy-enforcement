@@ -11,6 +11,9 @@ param(
     [Alias("Organization")]
     [string]$OrganizationId = "",
     [string]$RegistryPath = "",
+    [ValidateSet("CoreOnly", "Combined", "CustomOnly", "")]
+    [string]$EvaluationMode = "",
+    [string]$ConfigurationPath = "",
     [switch]$KeepArtifacts
 )
 

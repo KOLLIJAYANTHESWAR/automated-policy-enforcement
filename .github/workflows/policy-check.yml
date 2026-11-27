@@ -130,6 +130,10 @@ jobs:
         shell: pwsh
         run: ./tests/custom-policies/test-policy-reporting.ps1
 
+      - name: Run flexible policy selection tests
+        shell: pwsh
+        run: ./tests/custom-policies/test-flexible-policy-selection.ps1
+
       - name: Run policy regression tests
         shell: pwsh
         run: ./tests/integration/run-policy-regression.ps1

@@ -29,7 +29,10 @@ function Get-ConftestRuntime {
         [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT -and
         (Get-Command docker -ErrorAction SilentlyContinue)
     ) {
-        return "docker"
+        $null = & docker version 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            return "docker"
+        }
     }
 
     # Linux/GitHub Actions: use installed native Conftest.
@@ -378,7 +381,12 @@ function New-PolicyEvaluationReport {
         [int]$CompliantCount = -1,
         [int]$NonCompliantCount = -1,
 
-        [string]$Project = "Automated Policy Enforcement Framework"
+        [string]$Project = "Automated Policy Enforcement Framework",
+
+        # Phase 1: Flexible Policy Selection parameters (optional, backward-compatible).
+        [string]$ResolvedEvaluationMode = "",
+        [string[]]$SelectedPredefinedIds = @(),
+        [bool]$CustomPoliciesEnabled = $false
     )
 
     $AllViolations = @(
@@ -407,7 +415,18 @@ function New-PolicyEvaluationReport {
     $TotalViolations = $AllViolations.Count
 
     # Preserve existing reporting compatibility.
+    # Phase 1: Use ResolvedEvaluationMode if provided; otherwise fall back to legacy logic.
     $EvaluationMode = if (
+        -not [string]::IsNullOrWhiteSpace($ResolvedEvaluationMode)
+    ) {
+        switch ($ResolvedEvaluationMode) {
+            "CoreOnly"   { "core-only" }
+            "Combined"   { "core+organization" }
+            "CustomOnly" { "custom-only" }
+            default      { $ResolvedEvaluationMode }
+        }
+    }
+    elseif (
         [string]::IsNullOrWhiteSpace($SelectedOrganizationId)
     ) {
         "core-only"
@@ -553,6 +572,13 @@ function New-PolicyEvaluationReport {
         }
 
         scenarios      = @($ScenarioResults)
+    }
+
+    # Phase 1: Add activePolicySummary when flexible policy selection is active.
+    # This is purely additive and does not modify any existing Schema 1.0/1.1 keys.
+    if ($SelectedPredefinedIds.Count -gt 0 -or $CustomPoliciesEnabled) {
+        $Report["selectedCorePolicies"] = @($SelectedPredefinedIds)
+        $Report["selectedCustomPolicies"] = if ($CustomPoliciesEnabled) { $true } else { $false }
     }
 
     return $Report
